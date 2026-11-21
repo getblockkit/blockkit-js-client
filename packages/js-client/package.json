@@ -1,0 +1,34 @@
+{
+	"name": "@getblockkit/js-client",
+	"version": "0.0.0",
+	"description": "BlockKit's embeddable storefront components: <blockkit-checkout> and <blockkit-player-portal>, as Lit web components.",
+	"type": "module",
+	"license": "UNLICENSED",
+	"main": "./dist/index.js",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"unpkg": "./dist/blockkit.js",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./standalone": "./dist/blockkit.js"
+	},
+	"files": [
+		"dist"
+	],
+	"sideEffects": true,
+	"scripts": {
+		"build": "vite build && vite build --config vite.standalone.config.ts && tsc -p tsconfig.build.json",
+		"typecheck": "tsc"
+	},
+	"dependencies": {
+		"lit": "^3.3.3"
+	},
+	"devDependencies": {
+		"@types/node": "^26.6.6",
+		"typescript": "^5.5.2",
+		"vite": "^8.3.8"
+	}
+}

@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width, initial-scale=1" />
+		<title>BlockKit JS client demo</title>
+		<style>
+			body {
+				font-family: system-ui, sans-serif;
+				max-width: 40rem;
+				margin: 2rem auto;
+				padding: 0 1rem;
+				display: grid;
+				gap: 2rem;
+			}
+			.dark {
+				background: #0e0e14;
+				padding: 1rem;
+				border-radius: 12px;
+			}
+			pre {
+				background: #f3f3f7;
+				padding: 0.75rem;
+				border-radius: 8px;
+				overflow: auto;
+				min-height: 3rem;
+			}
+		</style>
+	</head>
+	<body>
+		<h1>BlockKit JS Client</h1>
+
+		<section>
+			<h2>Inline checkout</h2>
+			<blockkit-checkout id="inline" client-token="demo"></blockkit-checkout>
+		</section>
+
+		<section>
+			<h2>Modal checkout (dark, custom brand)</h2>
+			<button type="button" id="open-checkout">Open checkout</button>
+			<blockkit-checkout
+				id="modal"
+				client-token="demo"
+				presentation="modal"
+				class="blockkit-dark-theme"
+				custom-styles='{"blockkitColorBrand":"#ff7a1a","blockkitRadiusMedium":"4px"}'
+			></blockkit-checkout>
+		</section>
+
+		<section>
+			<h2>Inline player portal</h2>
+			<blockkit-player-portal id="portal" client-token="demo"></blockkit-player-portal>
+		</section>
+
+		<section>
+			<h2>Modal player portal</h2>
+			<button type="button" id="open-portal">Open portal</button>
+			<blockkit-player-portal
+				id="portal-modal"
+				client-token="demo"
+				presentation="modal"
+			></blockkit-player-portal>
+		</section>
+
+		<h2>Events</h2>
+		<pre id="log"></pre>
+
+		<script type="module" src="/src/main.ts"></script>
+	</body>
+</html>

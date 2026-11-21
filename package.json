@@ -1,0 +1,20 @@
+{
+	"name": "blockkit-js-client",
+	"private": true,
+	"type": "module",
+	"workspaces": [
+		"apps/*",
+		"packages/*"
+	],
+	"scripts": {
+		"biome:format": "biome format --write",
+		"biome:lint": "biome check",
+		"biome:lint:fix": "biome check --write",
+		"build": "npm run build -w @getblockkit/js-client",
+		"dev": "npm run dev -w @getblockkit/demo",
+		"typecheck": "npm run typecheck --workspaces --if-present"
+	},
+	"devDependencies": {
+		"@biomejs/biome": "^2.6.6"
+	}
+}
