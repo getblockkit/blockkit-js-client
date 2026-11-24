@@ -1,0 +1,4 @@
+# Copy to .dev.vars for `npm run preview` (the Worker build run locally by wrangler).
+BLOCKKIT_CLIENT_SECRET="bks_demo_DKqM3nyFEEpnJvkSLBadGQerOUOwwdIG"
+# Point the preview at the local backend instead of the deployed one.
+BLOCKKIT_API_URL="http://localhost:8787"

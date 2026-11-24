@@ -1,0 +1,9 @@
+query GetTransaction($id: ID!) {
+	transaction(id: $id) {
+		id
+		status
+		amount
+		currency
+		network
+	}
+}

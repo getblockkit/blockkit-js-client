@@ -1,0 +1,38 @@
+{
+	"name": "@getblockkit/commerce",
+	"version": "0.0.0",
+	"private": true,
+	"description": "A storefront ported from vercel/commerce, selling a BlockKit shop's catalog and paying with <blockkit-checkout>. Runs on Cloudflare Workers through OpenNext.",
+	"type": "module",
+	"scripts": {
+		"dev": "next dev",
+		"build": "next build",
+		"start": "next start",
+		"preview": "opennextjs-cloudflare build && opennextjs-cloudflare preview",
+		"deploy": "opennextjs-cloudflare build && opennextjs-cloudflare deploy",
+		"typecheck": "tsc"
+	},
+	"dependencies": {
+		"@getblockkit/js-client": "*",
+		"@headlessui/react": "^2.2.10",
+		"@heroicons/react": "^2.2.0",
+		"@opennextjs/cloudflare": "~1.20.17",
+		"clsx": "^2.1.1",
+		"geist": "^1.9.2",
+		"next": "^16.4.6",
+		"react": "^19.3.1",
+		"react-dom": "^19.3.1",
+		"sonner": "^2.0.8"
+	},
+	"devDependencies": {
+		"@tailwindcss/container-queries": "^0.1.1",
+		"@tailwindcss/postcss": "^4.3.5",
+		"@tailwindcss/typography": "^0.5.20",
+		"@types/node": "^26.6.6",
+		"@types/react": "^19.3.0",
+		"@types/react-dom": "^19.3.0",
+		"tailwindcss": "^4.3.5",
+		"typescript": "^5.5.2",
+		"wrangler": "~4.163.0"
+	}
+}

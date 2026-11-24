@@ -30,7 +30,7 @@ export abstract class BlockkitElement<C extends object> extends LitElement {
 
 	/** The token the merchant's server got from the API for this checkout or player. */
 	declare clientToken: string
-	/** Origin of the API. Defaults to BlockKit's. */
+	/** Origin of the API this element talks to (the checkout API or the player portal API). Defaults to BlockKit's. */
 	declare apiUrl: string
 	/** JSON of camelCase design tokens, e.g. `{"blockkitColorBrand":"#2f98ff"}`. */
 	declare customStyles: string
@@ -102,11 +102,16 @@ export abstract class BlockkitElement<C extends object> extends LitElement {
 		return this.client ?? createClient({ token: this.clientToken, apiUrl: this.apiUrl })
 	}
 
+	/** Whether the element has what its API needs to load it: by default, the client token. */
+	protected get hasCredentials(): boolean {
+		return Boolean(this.clientToken)
+	}
+
 	/** Whether the element has what it needs to load, and is visible. */
 	get #wantsLoad(): boolean {
 		const visible = this.presentation !== Presentation.Modal || this.open
 
-		return visible && Boolean(this.client || this.clientToken)
+		return visible && Boolean(this.client || this.hasCredentials)
 	}
 
 	protected willUpdate(changed: PropertyValues<this>): void {

@@ -2,3 +2,9 @@ node_modules
 dist
 *.tsbuildinfo
 .DS_Store
+.next
+next-env.d.ts
+.env*.local
+.open-next
+.dev.vars
+.wrangler

@@ -1,0 +1,18 @@
+query GetCheckoutSession($id: ID!) {
+	checkoutSession(id: $id) {
+		id
+		amount
+		currency
+		expiresAt
+		lines {
+			priceId
+			quantity
+			amount
+		}
+		player {
+			id
+			provider
+			references
+		}
+	}
+}

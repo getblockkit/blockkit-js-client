@@ -1,0 +1,25 @@
+{
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "blockkit-commerce",
+	"main": ".open-next/worker.js",
+	"compatibility_date": "2026-11-04",
+	"compatibility_flags": ["nodejs_compat", "global_fetch_strictly_public"],
+	"assets": {
+		"directory": ".open-next/assets",
+		"binding": "ASSETS"
+	},
+	"observability": { "enabled": true },
+	// Set BLOCKKIT_CLIENT_SECRET with `npx wrangler secret put BLOCKKIT_CLIENT_SECRET`; locally it
+	// comes from .dev.vars (see .dev.vars.example).
+	"vars": {
+		"SITE_NAME": "BlockKit Shop",
+		"COMPANY_NAME": "BlockKit",
+		// The deployed backend Worker: a Worker can't reach localhost.
+		"BLOCKKIT_API_URL": "https://blockkit-backend.aimproxy.workers.dev",
+		"BLOCKKIT_CLIENT_ID": "01a20d6d-5a03-7db5-9f13-361525487d12",
+		"BLOCKKIT_SHOP_ID": "U2hvcDowMWEyMGQ2ZC01YTAxLTc3MDAtOWMzMC03NjM0ZDQ0MjJkZTQ=",
+		"BLOCKKIT_CURRENCY": "EUR",
+		"BLOCKKIT_MOLLIE_PROFILE_ID": "",
+		"BLOCKKIT_MOLLIE_TESTMODE": "true"
+	}
+}

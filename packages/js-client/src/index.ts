@@ -4,16 +4,25 @@
  */
 
 export type { CreateClientOptions } from './api'
-export { BlockkitError, createClient, DEFAULT_API_URL, toBlockkitError } from './api'
+export {
+	BlockkitError,
+	createClient,
+	DEFAULT_CHECKOUT_API_URL,
+	DEFAULT_PORTAL_API_URL,
+	toBlockkitError,
+	toShopUuid,
+} from './api'
 export type { CheckoutCallbacks } from './checkout'
 export { BlockkitCheckout } from './checkout'
 export {
 	BillingInterval,
 	BlockkitEvent,
-	CheckoutStatus,
-	PaymentOutcome,
+	Network,
+	PaymentSourceType,
+	PlayerSignInProvider,
 	Presentation,
 	SubscriptionStatus,
+	TransactionStatus,
 } from './enums'
 export type { PlayerPortalCallbacks } from './player-portal'
 export { BlockkitPlayerPortal } from './player-portal'

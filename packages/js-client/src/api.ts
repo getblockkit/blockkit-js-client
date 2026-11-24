@@ -1,10 +1,34 @@
-import type { BlockkitClient, BlockkitErrorShape } from './types'
+import { PaymentSourceType } from './enums'
+import {
+	CreatePaymentDocument,
+	type CreatePaymentMutation,
+	GetCheckoutSessionDocument,
+	type GetCheckoutSessionQuery,
+	GetTransactionDocument,
+	type GetTransactionQuery,
+} from './graphql/generated/checkout/graphql'
+import type { BlockkitClient, BlockkitErrorShape, PlayerSignInUrlInput } from './types'
 
 /**
- * Where the elements send requests when `api-url` isn't set.
- * TODO: placeholder until the public API origin is decided.
+ * Where `<blockkit-checkout>` sends requests when `api-url` isn't set: the origin of the checkout API.
+ * TODO: placeholder until the public origin is decided.
  */
-export const DEFAULT_API_URL = 'https://api.getblockkit.com'
+export const DEFAULT_CHECKOUT_API_URL = 'https://checkout.api.getblockkit.com'
+
+/**
+ * Where `<blockkit-player-portal>` sends requests when `api-url` isn't set: the origin of the player portal API.
+ * TODO: placeholder until the public origin is decided.
+ */
+export const DEFAULT_PORTAL_API_URL = 'https://portal.api.getblockkit.com'
+
+/** Path every GraphQL API answers at on its origin. */
+const GRAPHQL_PATH = '/graphql'
+
+/** A UUID, the form the player sign-in routes take a shop's ID in. */
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+
+/** Trailing slashes on an origin. */
+const TRAILING_SLASHES_REGEX = /\/+$/
 
 /** An error from the BlockKit API or the network. */
 export class BlockkitError extends Error implements BlockkitErrorShape {
@@ -23,9 +47,16 @@ export class BlockkitError extends Error implements BlockkitErrorShape {
 
 /** Options for `createClient`. */
 export interface CreateClientOptions {
-	/** The client token the merchant's server got from the API; sent as a bearer token. */
-	token: string
-	/** Origin of the API, without a trailing slash. Defaults to `DEFAULT_API_URL`. */
+	/**
+	 * The client token the merchant's server got from the API, sent as a bearer token. The checkout
+	 * needs none: its checkout session ID is what authorizes it.
+	 */
+	token?: string
+	/**
+	 * Origin of the API the element talks to (the checkout API for the checkout, the portal API for
+	 * the portal), without a trailing slash. Defaults to `DEFAULT_CHECKOUT_API_URL` or
+	 * `DEFAULT_PORTAL_API_URL`.
+	 */
 	apiUrl?: string
 	/** Replaces `fetch`, for tests. */
 	fetch?: typeof fetch
@@ -46,11 +77,46 @@ export const toBlockkitError = (error: unknown): BlockkitError => {
 /** The BlockKit API over HTTP, authenticated with the client token. */
 export const createClient = (options: CreateClientOptions): BlockkitClient => {
 	return {
-		getCheckoutSession: () => {
-			return request(options, 'GET', '/v1/checkout/session')
+		getCheckoutSession: async (checkoutSessionId) => {
+			const data = await postGraphQL<GetCheckoutSessionQuery>(options, GetCheckoutSessionDocument, {
+				id: checkoutSessionId,
+			})
+
+			return data.checkoutSession
 		},
-		pay: (input) => {
-			return request(options, 'POST', '/v1/checkout/payment', input)
+		getPaymentMethods: async () => {
+			// The checkout API takes new cards only: it has no saved cards or wallets yet.
+			return { savedCards: [], wallets: [] }
+		},
+		createPayment: async ({ checkoutSessionId, source }) => {
+			if (source.type !== PaymentSourceType.CardToken) {
+				throw new BlockkitError({
+					code: 'payment_method_unsupported',
+					message: 'This payment method is not available. Pay with a new card instead.',
+				})
+			}
+
+			const data = await postGraphQL<CreatePaymentMutation>(options, CreatePaymentDocument, {
+				input: { checkoutSessionId, token: source.token },
+			})
+
+			return data.createPayment
+		},
+		getPayment: async (transactionId) => {
+			const data = await postGraphQL<GetTransactionQuery>(options, GetTransactionDocument, {
+				id: transactionId,
+			})
+
+			if (!data.transaction) {
+				return null
+			}
+
+			const { id, ...transaction } = data.transaction
+
+			return { transactionId: id, ...transaction }
+		},
+		playerSignInUrl: (input) => {
+			return toPlayerSignInUrl(apiOrigin(options, DEFAULT_CHECKOUT_API_URL), input)
 		},
 		getPortalSession: () => {
 			return request(options, 'GET', '/v1/portal/session')
@@ -65,6 +131,105 @@ export const createClient = (options: CreateClientOptions): BlockkitClient => {
 	}
 }
 
+/** The API origin from the options, or `fallback`, without trailing slashes. */
+function apiOrigin(options: CreateClientOptions, fallback: string): string {
+	return (options.apiUrl || fallback).replace(TRAILING_SLASHES_REGEX, '')
+}
+
+/** The `Authorization` header for the client token, when there is one. */
+function authorizationHeader(options: CreateClientOptions): Record<string, string> {
+	return options.token ? { authorization: `Bearer ${options.token}` } : {}
+}
+
+/**
+ * The shop's UUID from its global ID (base64 of `Shop:<uuid>`), the form the sign-in routes take.
+ * A UUID is returned as is.
+ */
+export function toShopUuid(shopId: string): string {
+	if (UUID_REGEX.test(shopId)) {
+		return shopId
+	}
+
+	try {
+		const [type, id] = atob(shopId).split(':')
+
+		if (type === 'Shop' && id && UUID_REGEX.test(id)) {
+			return id
+		}
+	} catch {
+		// Not base64; reported below.
+	}
+
+	throw new BlockkitError({
+		code: 'invalid_shop_id',
+		message: 'This checkout is misconfigured: its shop ID is not valid.',
+	})
+}
+
+/** The sign-in route of the checkout API for a provider, e.g. `/players/oauth/<shop>/microsoft/authorize`. */
+function toPlayerSignInUrl(origin: string, input: PlayerSignInUrlInput): string {
+	const url = new URL(
+		`/players/oauth/${toShopUuid(input.shopId)}/${input.provider.toLowerCase()}/authorize`,
+		origin,
+	)
+	url.searchParams.set('checkout_session_id', input.checkoutSessionId)
+	url.searchParams.set('redirect_url', input.returnUrl)
+
+	return url.toString()
+}
+
+/** What a GraphQL server answers: data, or errors with a machine-readable `extensions.code`. */
+type GraphQLResponse<T> = {
+	data?: T | null
+	errors?: { message: string; extensions?: { code?: string; diagnosticsId?: string } }[]
+}
+
+/** A GraphQL document as codegen emits it: it prints as its query text. */
+type GraphQLDocument = { toString: () => string }
+
+/** Sends one GraphQL operation to the checkout API and returns its data, or throws a `BlockkitError`. */
+async function postGraphQL<T>(
+	options: CreateClientOptions,
+	document: GraphQLDocument,
+	variables?: Record<string, unknown>,
+): Promise<T> {
+	const origin = apiOrigin(options, DEFAULT_CHECKOUT_API_URL)
+	const send = options.fetch ?? globalThis.fetch.bind(globalThis)
+	let response: Response
+
+	try {
+		response = await send(`${origin}${GRAPHQL_PATH}`, {
+			method: 'POST',
+			headers: {
+				accept: 'application/json',
+				...authorizationHeader(options),
+				'content-type': 'application/json',
+			},
+			body: JSON.stringify({ query: document.toString(), variables }),
+		})
+	} catch {
+		throw new BlockkitError({
+			code: 'network_error',
+			message: 'Could not reach the server. Check your connection and try again.',
+		})
+	}
+
+	const payload = (await response.json().catch(() => {
+		return undefined
+	})) as GraphQLResponse<T> | undefined
+
+	const [error] = payload?.errors ?? []
+	if (error || !response.ok || !payload?.data) {
+		throw new BlockkitError({
+			code: error?.extensions?.code ?? `http_${response.status}`,
+			message: error?.message ?? 'Something went wrong. Please try again.',
+			diagnosticsId: error?.extensions?.diagnosticsId,
+		})
+	}
+
+	return payload.data
+}
+
 /** Sends one request and returns its JSON body, or throws a `BlockkitError`. */
 async function request<T>(
 	options: CreateClientOptions,
@@ -72,7 +237,7 @@ async function request<T>(
 	path: string,
 	body?: unknown,
 ): Promise<T> {
-	const origin = (options.apiUrl || DEFAULT_API_URL).replace(/\/+$/, '')
+	const origin = apiOrigin(options, DEFAULT_PORTAL_API_URL)
 	const send = options.fetch ?? globalThis.fetch.bind(globalThis)
 	let response: Response
 
@@ -81,7 +246,7 @@ async function request<T>(
 			method,
 			headers: {
 				accept: 'application/json',
-				authorization: `Bearer ${options.token}`,
+				...authorizationHeader(options),
 				...(body === undefined ? {} : { 'content-type': 'application/json' }),
 			},
 			body: body === undefined ? undefined : JSON.stringify(body),
