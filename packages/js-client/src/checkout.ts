@@ -263,9 +263,9 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 		`,
 	]
 
-	/** UUID of the checkout session to pay, from the merchant's `createCheckoutSession`. */
+	/** ID (`checkout_session_…`) of the checkout session to pay, from the merchant's `createCheckoutSession`. */
 	declare checkoutSessionId: string
-	/** The shop's global ID (the `X-BlockKit-Shop-Id` value), for the player sign-in. */
+	/** The shop's ID (the `X-BlockKit-Shop-Id` value), for the player sign-in. */
 	declare shopId: string
 	/** The Mollie profile that tokenizes new cards. Without it, the new card option is hidden. */
 	declare mollieProfileId: string

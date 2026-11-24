@@ -85,7 +85,7 @@ For the player portal, inline is the default. For a modal, set `presentation="mo
 | --------------- | -------------- | --------------------------------------------------------------------- |
 | `client-token`  | `clientToken`  | Player portal: required unless `client` is set.                       |
 | `checkout-session-id` | `checkoutSessionId` | Checkout: the session to pay. Required.                    |
-| `shop-id`       | `shopId`       | Checkout: the shop's global ID (or UUID), for the player sign-in.     |
+| `shop-id`       | `shopId`       | Checkout: the shop's ID (`shop_…`), for the player sign-in.          |
 | `mollie-profile-id` | `mollieProfileId` | Checkout: Mollie profile for new cards; without it there is no new card option. |
 | `mollie-testmode` | `mollieTestmode` | Checkout: Mollie Components in test mode.                         |
 | `api-url`       | `apiUrl`       | Origin of the API the element talks to, e.g. `https://checkout.example.com`. Defaults to `DEFAULT_CHECKOUT_API_URL` or `DEFAULT_PORTAL_API_URL`, placeholders for now. |
@@ -135,7 +135,7 @@ Slots: `checkout-complete`, `checkout-expired` and `checkout-error` on the check
 
 ## Creating a checkout session
 
-Your server creates the session with the headless API, authenticated with an access token for your API credentials (the client credentials grant at the OpenAuth API's `/token`, with `provider=api_credentials` and your client ID and secret) and the shop's global ID:
+Your server creates the session with the headless API, authenticated with an access token for your API credentials (the client credentials grant at the OpenAuth API's `/token`, with `provider=api_credentials` and your client ID and secret) and the shop's ID:
 
 ```graphql
 mutation ($input: CreateCheckoutSessionInput!) {
@@ -168,7 +168,7 @@ Each element talks to its own API, at its own origin. The checkout talks to the 
 | `getPaymentMethods`   | Nothing yet: the API has no saved cards or wallets, so it returns none.  |
 | `createPayment`       | `mutation createPayment` with a Mollie card token; other sources throw `payment_method_unsupported`. |
 | `getPayment`          | `query transaction(id)`. The API still requires a merchant access token for it, so polling from the browser fails with `UNAUTHENTICATED` until it is made public. |
-| `playerSignInUrl`     | `/players/oauth/<shop uuid>/<provider>/authorize`                        |
+| `playerSignInUrl`     | `/players/oauth/<shop id>/<provider>/authorize`                           |
 
 Errors throw a `BlockkitError` whose `code` is the API's `extensions.code`, e.g. `UNAUTHENTICATED`, `CHECKOUT_SESSION_NOT_FOUND`, `CHECKOUT_SESSION_USED` or `RATE_LIMITED`.
 

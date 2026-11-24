@@ -19,7 +19,7 @@ export interface BlockkitErrorShape {
 
 /** One line of the cart being paid. */
 export interface CheckoutLine {
-	/** Global ID of the price. */
+	/** ID of the price. */
 	priceId: string
 	/** Number of units bought. */
 	quantity: number
@@ -44,7 +44,7 @@ export interface CheckoutPlayer {
 
 /** What `<blockkit-checkout>` shows: the cart a merchant's backend created with `createCheckoutSession`. */
 export interface CheckoutSession {
-	/** UUID that authorizes paying the session; also the element's `checkout-session-id`. */
+	/** ID (`checkout_session_…`) that authorizes paying the session; also the element's `checkout-session-id`. */
 	id: string
 	/** ISO 4217 currency code. */
 	currency: string
@@ -90,7 +90,7 @@ export interface CreatePaymentInput {
 
 /** The API's answer to a payment attempt: the payment, and where to send the player for 3-D Secure. */
 export interface CreatePaymentResult {
-	/** Global ID of the payment's transaction, to poll with `getPayment`. */
+	/** ID of the payment's transaction, to poll with `getPayment`. */
 	transactionId: string
 	/** Mollie's 3-D Secure page, or null when the payment needs none. */
 	redirectUrl: string | null
@@ -98,7 +98,7 @@ export interface CreatePaymentResult {
 
 /** A payment and where it stands. */
 export interface Payment {
-	/** Global ID of the payment's transaction. */
+	/** ID of the payment's transaction. */
 	transactionId: string
 	status: TransactionStatus
 	/** Amount in the currency's minor unit. */
@@ -111,7 +111,7 @@ export interface Payment {
 
 /** Where `<blockkit-checkout>` sends the player to sign in. */
 export interface PlayerSignInUrlInput {
-	/** The shop's global ID (as sent in `X-BlockKit-Shop-Id`) or its UUID. */
+	/** The shop's ID (`shop_…`), as sent in `X-BlockKit-Shop-Id`. */
 	shopId: string
 	provider: PlayerSignInProvider
 	checkoutSessionId: string
@@ -169,7 +169,7 @@ export interface BlockkitClient {
 	getPaymentMethods: (checkoutSessionId: string) => Promise<PaymentMethods>
 	/** Pays a checkout session. The payment then runs until `getPayment` reports `OK` or `FAILED`. */
 	createPayment: (input: CreatePaymentInput) => Promise<CreatePaymentResult>
-	/** Loads a payment by its transaction's global ID, or null if there is none. */
+	/** Loads a payment by its transaction's ID, or null if there is none. */
 	getPayment: (transactionId: string) => Promise<Payment | null>
 	/** The URL that starts a player's sign-in at a provider for a checkout session. */
 	playerSignInUrl: (input: PlayerSignInUrlInput) => string

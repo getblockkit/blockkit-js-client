@@ -24,9 +24,6 @@ export const DEFAULT_PORTAL_API_URL = 'https://portal.api.getblockkit.com'
 /** Path every GraphQL API answers at on its origin. */
 const GRAPHQL_PATH = '/graphql'
 
-/** A UUID, the form the player sign-in routes take a shop's ID in. */
-const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
-
 /** Trailing slashes on an origin. */
 const TRAILING_SLASHES_REGEX = /\/+$/
 
@@ -141,35 +138,10 @@ function authorizationHeader(options: CreateClientOptions): Record<string, strin
 	return options.token ? { authorization: `Bearer ${options.token}` } : {}
 }
 
-/**
- * The shop's UUID from its global ID (base64 of `Shop:<uuid>`), the form the sign-in routes take.
- * A UUID is returned as is.
- */
-export function toShopUuid(shopId: string): string {
-	if (UUID_REGEX.test(shopId)) {
-		return shopId
-	}
-
-	try {
-		const [type, id] = atob(shopId).split(':')
-
-		if (type === 'Shop' && id && UUID_REGEX.test(id)) {
-			return id
-		}
-	} catch {
-		// Not base64; reported below.
-	}
-
-	throw new BlockkitError({
-		code: 'invalid_shop_id',
-		message: 'This checkout is misconfigured: its shop ID is not valid.',
-	})
-}
-
 /** The sign-in route of the checkout API for a provider, e.g. `/players/oauth/<shop>/microsoft/authorize`. */
 function toPlayerSignInUrl(origin: string, input: PlayerSignInUrlInput): string {
 	const url = new URL(
-		`/players/oauth/${toShopUuid(input.shopId)}/${input.provider.toLowerCase()}/authorize`,
+		`/players/oauth/${encodeURIComponent(input.shopId)}/${input.provider.toLowerCase()}/authorize`,
 		origin,
 	)
 	url.searchParams.set('checkout_session_id', input.checkoutSessionId)

@@ -10,7 +10,6 @@ export {
 	DEFAULT_CHECKOUT_API_URL,
 	DEFAULT_PORTAL_API_URL,
 	toBlockkitError,
-	toShopUuid,
 } from './api'
 export type { CheckoutCallbacks } from './checkout'
 export { BlockkitCheckout } from './checkout'

@@ -28,7 +28,7 @@ const CheckoutContext = createContext<CheckoutContextType | undefined>(undefined
 export type CheckoutSettings = {
 	/** Origin of the BlockKit API the checkout talks to. */
 	apiUrl: string
-	/** The shop's global ID, for the player sign-in. */
+	/** The shop's ID, for the player sign-in. */
 	shopId: string
 	mollieProfileId: string
 	mollieTestmode: boolean

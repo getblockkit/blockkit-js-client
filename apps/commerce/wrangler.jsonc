@@ -16,8 +16,8 @@
 		"COMPANY_NAME": "BlockKit",
 		// The deployed backend Worker: a Worker can't reach localhost.
 		"BLOCKKIT_API_URL": "https://blockkit-backend.aimproxy.workers.dev",
-		"BLOCKKIT_CLIENT_ID": "01a20d6d-5a03-7db5-9f13-361525487d12",
-		"BLOCKKIT_SHOP_ID": "U2hvcDowMWEyMGQ2ZC01YTAxLTc3MDAtOWMzMC03NjM0ZDQ0MjJkZTQ=",
+		"BLOCKKIT_CLIENT_ID": "api_credential_01m86ptpg0ckbzn3mas86jahy5",
+		"BLOCKKIT_SHOP_ID": "shop_01m86ptpg06ze7z167cd43pzxh",
 		"BLOCKKIT_CURRENCY": "EUR",
 		"BLOCKKIT_MOLLIE_PROFILE_ID": "",
 		"BLOCKKIT_MOLLIE_TESTMODE": "true"

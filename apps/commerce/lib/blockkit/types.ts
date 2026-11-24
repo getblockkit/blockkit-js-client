@@ -14,7 +14,7 @@ export type PriceInterval = 'DAY' | 'WEEK' | 'MONTH' | 'YEAR'
 
 /** The price a product sells at in the store's currency. */
 export type ProductPrice = Money & {
-	/** Global ID of the price, what a cart line and a checkout session line refer to. */
+	/** ID of the price, what a cart line and a checkout session line refer to. */
 	id: string
 	/** Billing period unit for a subscription, or null for a one-time price. */
 	interval: PriceInterval | null
@@ -23,7 +23,7 @@ export type ProductPrice = Money & {
 
 /** A product of the shop, as the storefront shows it. */
 export type Product = {
-	/** Global ID. */
+	/** ID. */
 	id: string
 	/** URL slug, from the label. */
 	handle: string
@@ -32,14 +32,14 @@ export type Product = {
 	featuredImage: Image | null
 	images: Image[]
 	price: ProductPrice
-	/** Global IDs of the collections the product is in. */
+	/** IDs of the collections the product is in. */
 	collectionIds: string[]
 	createdAt: string
 }
 
 /** A collection of the shop, as the search sidebar and navbar show it. */
 export type Collection = {
-	/** Global ID. */
+	/** ID. */
 	id: string
 	/** URL slug, from the label. */
 	handle: string
