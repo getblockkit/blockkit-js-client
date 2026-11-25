@@ -12,6 +12,16 @@ export type CreatePaymentInput = {
   token: string;
 };
 
+/** A currency BlockKit supports, as an ISO 4217 code. */
+export enum Currency {
+  /** Euro. */
+  Eur = 'EUR',
+  /** Pound sterling. */
+  Gbp = 'GBP',
+  /** United States dollar. */
+  Usd = 'USD'
+}
+
 /** How the money of a transaction moves. */
 export enum Network {
   /** Apple Pay. */
@@ -60,14 +70,14 @@ export type GetCheckoutSessionQueryVariables = Exact<{
 }>;
 
 
-export type GetCheckoutSessionQuery = { checkoutSession: { id: string, amount: number, currency: string, expiresAt: string, lines: Array<{ priceId: string, quantity: number, amount: number }>, player: { id: string, provider: PlayerSignInProvider, references: Array<string> } | null } | null };
+export type GetCheckoutSessionQuery = { checkoutSession: { id: string, amount: number, currency: Currency, expiresAt: string, lines: Array<{ priceId: string, quantity: number, amount: number }>, player: { id: string, provider: PlayerSignInProvider, references: Array<string> } | null } | null };
 
 export type GetTransactionQueryVariables = Exact<{
   id: string | number;
 }>;
 
 
-export type GetTransactionQuery = { transaction: { id: string, status: TransactionStatus, amount: number, currency: string, network: Network | null } | null };
+export type GetTransactionQuery = { transaction: { id: string, status: TransactionStatus, amount: number, currency: Currency, network: Network | null } | null };
 
 export class TypedDocumentString<TResult, TVariables>
   extends String
