@@ -44,6 +44,11 @@ export enum PlayerSignInProvider {
   Discord = 'DISCORD',
   /** The Microsoft account that owns the player's copy of Minecraft. */
   Microsoft = 'MICROSOFT',
+  /**
+   * A Steam account. Steam signs players in with OpenID 2.0, so there is no OAuth app: the method
+   * takes only the shop's Steam Web API key, which reads the player's profile.
+   */
+  Steam = 'STEAM',
   /** A Twitch account. */
   Twitch = 'TWITCH'
 }
