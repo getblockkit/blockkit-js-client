@@ -189,7 +189,7 @@ Types are in `src/types.ts`.
 - The cart is a cookie of `{ priceId, quantity }` lines. **Proceed to Checkout** creates a checkout session on the server and opens `<blockkit-checkout>` on it.
 - The element gets a `client` built from `createClient`, except that paying and polling the payment go through server actions: `transaction` needs an access token, so the server polls it, and only for transactions that browser started. It also names the cart's lines from the catalog, since the checkout API returns price IDs only.
 
-Locally: run the backend (`npm run d1:local`, then `npx wrangler dev` in `blockkit-backend`), copy `apps/commerce/.env.example` to `apps/commerce/.env.development.local` and run `npm run dev` here. The store is on http://localhost:3000 and sells the demo shop from the backend's `0019_demo_shop.sql`.
+Locally: run the backend (`npm run d1:local`, then `npx wrangler dev` in `blockkit-backend`), copy `apps/commerce/.env.example` to `apps/commerce/.env.development.local` and run `npm run dev` here. The store is on http://localhost:3000 and sells the demo shop from the backend's `0024_demo_shop.sql`.
 
 On Cloudflare Workers it runs through [OpenNext](https://opennext.js.org/cloudflare). Its settings are the `vars` in `apps/commerce/wrangler.jsonc`, plus the `BLOCKKIT_CLIENT_SECRET` secret:
 
