@@ -41,7 +41,6 @@ For a page without a bundler, copy `node_modules/@getblockkit/js-client/dist/blo
 <blockkit-checkout
 	checkout-session-id="0193f6a2-…"
 	shop-id="U2hvcDo…"
-	mollie-profile-id="pfl_…"
 ></blockkit-checkout>
 <button onclick="document.querySelector('blockkit-checkout').show()">Pay</button>
 ```
@@ -74,7 +73,7 @@ checkout.addEventListener('blockkit:ready', (event) => {
 
 1. **Your order**: the cart's lines and total, and until when it is reserved.
 2. **Sign in**: the player signs in with Microsoft (the account that owns Minecraft). The browser goes to the API's `/players/oauth/<shop>/microsoft/authorize` and comes back to the same page with `?blockkit_checkout=<session id>`; the checkout then reopens by itself on screen 3, or on screen 2 with the `player_sign_in_error` explained. The page must be on the origin of the session's `redirectUrl`.
-3. **Payment**: saved cards and wallets (Apple Pay, Google Pay) from the client's `getPaymentMethods`, and a new card through Mollie Components when `mollie-profile-id` is set.
+3. **Payment**: saved cards and wallets (Apple Pay, Google Pay) from the client's `getPaymentMethods`, and a new card through Mollie Components when the shop turned on a card method and the backend has a Mollie profile; both come with the checkout session.
 4. **Status**: polls the payment every 2.5 s until it is `OK` or `FAILED`; after 3 minutes it tells the player it is still processing. A payment that needs 3-D Secure sends the player to Mollie first; the transaction is kept in `sessionStorage`, so the checkout reopens on this screen when the player is back on a page with the same `checkout-session-id`.
 
 ## Embedded or modal
@@ -95,8 +94,6 @@ For the player portal, inline is the default. For a modal, set `presentation="mo
 | `client-token`  | `clientToken`  | Player portal: required unless `client` is set.                       |
 | `checkout-session-id` | `checkoutSessionId` | Checkout: the session to pay. Required.                    |
 | `shop-id`       | `shopId`       | Checkout: the shop's ID (`shop_…`), for the player sign-in.          |
-| `mollie-profile-id` | `mollieProfileId` | Checkout: Mollie profile for new cards; without it there is no new card option. |
-| `mollie-testmode` | `mollieTestmode` | Checkout: Mollie Components in test mode.                         |
 | `api-url`       | `apiUrl`       | Origin of the API the element talks to, e.g. `https://checkout.example.com`. Defaults to `DEFAULT_CHECKOUT_API_URL` or `DEFAULT_PORTAL_API_URL`, placeholders for now. |
 | `presentation`  | `presentation` | Player portal: `inline` (default) or `modal`.                         |
 | `open`          | `open`         | Shows the checkout, or a `modal` portal.                              |

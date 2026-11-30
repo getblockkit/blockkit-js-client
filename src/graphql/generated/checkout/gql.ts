@@ -16,13 +16,13 @@ import * as types from './graphql';
  */
 type Documents = {
     "mutation CreatePayment($input: CreatePaymentInput!) {\n  createPayment(input: $input) {\n    transactionId\n    redirectUrl\n  }\n}": typeof types.CreatePaymentDocument,
-    "query GetCheckoutSession($id: ID!) {\n  checkoutSession(id: $id) {\n    id\n    amount\n    currency\n    expiresAt\n    lines {\n      priceId\n      quantity\n      amount\n    }\n    player {\n      id\n      provider\n      references\n    }\n  }\n}": typeof types.GetCheckoutSessionDocument,
-    "query GetTransaction($id: ID!) {\n  transaction(id: $id) {\n    id\n    status\n    amount\n    currency\n    network\n  }\n}": typeof types.GetTransactionDocument,
+    "query GetCheckoutSession($id: ID!) {\n  checkoutSession(id: $id) {\n    id\n    amount\n    currency\n    expiresAt\n    lines {\n      priceId\n      quantity\n      amount\n    }\n    signInProviders\n    paymentMethods {\n      visa {\n        enabled\n      }\n      mastercard {\n        enabled\n      }\n      cartesBancaires {\n        enabled\n      }\n    }\n    mollie {\n      profileId\n      testmode\n    }\n    player {\n      id\n      provider\n      references\n    }\n  }\n}": typeof types.GetCheckoutSessionDocument,
+    "query GetTransaction($id: ID!) {\n  transaction(id: $id) {\n    id\n    status\n    amount\n    currency\n    paymentMethod\n  }\n}": typeof types.GetTransactionDocument,
 };
 const documents: Documents = {
     "mutation CreatePayment($input: CreatePaymentInput!) {\n  createPayment(input: $input) {\n    transactionId\n    redirectUrl\n  }\n}": types.CreatePaymentDocument,
-    "query GetCheckoutSession($id: ID!) {\n  checkoutSession(id: $id) {\n    id\n    amount\n    currency\n    expiresAt\n    lines {\n      priceId\n      quantity\n      amount\n    }\n    player {\n      id\n      provider\n      references\n    }\n  }\n}": types.GetCheckoutSessionDocument,
-    "query GetTransaction($id: ID!) {\n  transaction(id: $id) {\n    id\n    status\n    amount\n    currency\n    network\n  }\n}": types.GetTransactionDocument,
+    "query GetCheckoutSession($id: ID!) {\n  checkoutSession(id: $id) {\n    id\n    amount\n    currency\n    expiresAt\n    lines {\n      priceId\n      quantity\n      amount\n    }\n    signInProviders\n    paymentMethods {\n      visa {\n        enabled\n      }\n      mastercard {\n        enabled\n      }\n      cartesBancaires {\n        enabled\n      }\n    }\n    mollie {\n      profileId\n      testmode\n    }\n    player {\n      id\n      provider\n      references\n    }\n  }\n}": types.GetCheckoutSessionDocument,
+    "query GetTransaction($id: ID!) {\n  transaction(id: $id) {\n    id\n    status\n    amount\n    currency\n    paymentMethod\n  }\n}": types.GetTransactionDocument,
 };
 
 /**
@@ -32,11 +32,11 @@ export function graphql(source: "mutation CreatePayment($input: CreatePaymentInp
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "query GetCheckoutSession($id: ID!) {\n  checkoutSession(id: $id) {\n    id\n    amount\n    currency\n    expiresAt\n    lines {\n      priceId\n      quantity\n      amount\n    }\n    player {\n      id\n      provider\n      references\n    }\n  }\n}"): typeof import('./graphql').GetCheckoutSessionDocument;
+export function graphql(source: "query GetCheckoutSession($id: ID!) {\n  checkoutSession(id: $id) {\n    id\n    amount\n    currency\n    expiresAt\n    lines {\n      priceId\n      quantity\n      amount\n    }\n    signInProviders\n    paymentMethods {\n      visa {\n        enabled\n      }\n      mastercard {\n        enabled\n      }\n      cartesBancaires {\n        enabled\n      }\n    }\n    mollie {\n      profileId\n      testmode\n    }\n    player {\n      id\n      provider\n      references\n    }\n  }\n}"): typeof import('./graphql').GetCheckoutSessionDocument;
 /**
  * The graphql function is used to parse GraphQL queries into a document that can be used by GraphQL clients.
  */
-export function graphql(source: "query GetTransaction($id: ID!) {\n  transaction(id: $id) {\n    id\n    status\n    amount\n    currency\n    network\n  }\n}"): typeof import('./graphql').GetTransactionDocument;
+export function graphql(source: "query GetTransaction($id: ID!) {\n  transaction(id: $id) {\n    id\n    status\n    amount\n    currency\n    paymentMethod\n  }\n}"): typeof import('./graphql').GetTransactionDocument;
 
 
 export function graphql(source: string) {

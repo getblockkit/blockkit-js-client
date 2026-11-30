@@ -28,11 +28,14 @@ import applePayIcon from './ui/svgs/apple-pay.svg?raw'
 import checkCircleIcon from './ui/svgs/check-circle.svg?raw'
 import chevronLeftIcon from './ui/svgs/chevron-left.svg?raw'
 import creditCardIcon from './ui/svgs/credit-card.svg?raw'
+import discordIcon from './ui/svgs/discord.svg?raw'
 import googlePayIcon from './ui/svgs/google-pay.svg?raw'
 import mastercardIcon from './ui/svgs/mastercard.svg?raw'
 import mbwayIcon from './ui/svgs/mbway.svg?raw'
 import microsoftIcon from './ui/svgs/microsoft.svg?raw'
 import shoppingBagOpenIcon from './ui/svgs/shopping-bag-open.svg?raw'
+import steamIcon from './ui/svgs/steam.svg?raw'
+import twitchIcon from './ui/svgs/twitch.svg?raw'
 import visaIcon from './ui/svgs/visa.svg?raw'
 import tokensCss from './ui/tokens.css?inline'
 
@@ -108,13 +111,26 @@ const SIGN_IN_ERROR_MESSAGES: Record<string, string> = {
 }
 
 /** Name and logo of each provider a player can sign in with. */
-const PROVIDERS: Partial<
-	Record<PlayerSignInProvider, { label: string; hint: string; icon: string }>
-> = {
+const PROVIDERS: Record<PlayerSignInProvider, { label: string; hint: string; icon: string }> = {
+	[PlayerSignInProvider.Discord]: {
+		label: 'Discord',
+		hint: 'Your Discord account.',
+		icon: discordIcon,
+	},
 	[PlayerSignInProvider.Microsoft]: {
 		label: 'Microsoft',
 		hint: 'The account that owns Minecraft: Java Edition.',
 		icon: microsoftIcon,
+	},
+	[PlayerSignInProvider.Steam]: {
+		label: 'Steam',
+		hint: 'Your Steam account.',
+		icon: steamIcon,
+	},
+	[PlayerSignInProvider.Twitch]: {
+		label: 'Twitch',
+		hint: 'Your Twitch account.',
+		icon: twitchIcon,
 	},
 }
 
@@ -156,8 +172,6 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 		...BlockkitElement.properties,
 		checkoutSessionId: { attribute: 'checkout-session-id' },
 		shopId: { attribute: 'shop-id' },
-		mollieProfileId: { attribute: 'mollie-profile-id' },
-		mollieTestmode: { type: Boolean, attribute: 'mollie-testmode' },
 		step: { state: true },
 		session: { state: true },
 		paymentMethods: { state: true },
@@ -281,10 +295,6 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 	declare checkoutSessionId: string
 	/** The shop's ID (the `X-BlockKit-Shop-Id` value), for the player sign-in. */
 	declare shopId: string
-	/** The Mollie profile that tokenizes new cards. Without it, the new card option is hidden. */
-	declare mollieProfileId: string
-	/** Whether Mollie Components runs in test mode. */
-	declare mollieTestmode: boolean
 	/** The screen showing. */
 	declare protected step: CheckoutStep
 	/** The cart being paid, or null once it expired or was paid. */
@@ -327,8 +337,6 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 		super()
 		this.checkoutSessionId = ''
 		this.shopId = ''
-		this.mollieProfileId = ''
-		this.mollieTestmode = false
 		this.presentation = Presentation.Modal
 		this.step = 'summary'
 		this.paymentMethods = { savedCards: [], wallets: [] }
@@ -408,7 +416,7 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 
 		this.session = session
 		this.paymentMethods = paymentMethods
-		this.selection = defaultSelection(paymentMethods, Boolean(this.mollieProfileId))
+		this.selection = defaultSelection(paymentMethods, offersNewCard(session))
 
 		const popupReturn = this.#signInReturn
 
@@ -589,13 +597,9 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 				${
 					player
 						? this.#renderPlayer(player)
-						: Object.values(PlayerSignInProvider)
-								.filter((provider) => {
-									return PROVIDERS[provider] !== undefined
-								})
-								.map((provider) => {
-									return this.#renderProvider(provider)
-								})
+						: (session?.signInProviders ?? []).map((provider) => {
+								return this.#renderProvider(provider)
+							})
 				}
 			</blockkit-listbox>
 			${renderBackButton(() => {
@@ -671,8 +675,8 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 	/** Screen 3: saved cards, wallets and a new card, and the pay button. */
 	#renderPayment(session: CheckoutSession): TemplateResult {
 		const { savedCards, wallets } = this.paymentMethods
-		const offersNewCard = Boolean(this.mollieProfileId)
-		const hasOptions = savedCards.length > 0 || wallets.length > 0 || offersNewCard
+		const newCard = offersNewCard(session)
+		const hasOptions = savedCards.length > 0 || wallets.length > 0 || newCard
 
 		return html`
 			${
@@ -696,7 +700,7 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 								)
 							})}
 							${
-								offersNewCard
+								newCard
 									? this.#renderOption(NEW_CARD, 'New card', 'Visa or Mastercard', creditCardIcon)
 									: nothing
 							}
@@ -1092,7 +1096,7 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 			this.loadState === 'ready' &&
 			this.step === 'payment' &&
 			this.selection === NEW_CARD &&
-			Boolean(this.mollieProfileId)
+			offersNewCard(this.session)
 
 		if (!wanted) {
 			this.#unmountCardField()
@@ -1104,7 +1108,10 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 		}
 
 		this.append(this.#cardFieldHost)
-		this.#cardField ??= new MollieCardField(this.mollieProfileId, this.mollieTestmode)
+		this.#cardField ??= new MollieCardField(
+			this.session?.mollie.profileId ?? '',
+			this.session?.mollie.testmode ?? false,
+		)
 		this.#cardField.mount(this.#cardFieldHost).catch((error: unknown) => {
 			this.paymentError = toBlockkitError(error)
 		})
@@ -1140,6 +1147,11 @@ function createCardFieldHost(): HTMLDivElement {
 }
 
 /** The option picked first: the first saved card, else the first wallet, else a new card. */
+/** Whether to offer a new card: the shop takes cards, and there is a Mollie profile to tokenize them. */
+function offersNewCard(session: CheckoutSession | null | undefined): boolean {
+	return Boolean(session?.acceptsCards && session.mollie.profileId)
+}
+
 function defaultSelection(paymentMethods: PaymentMethods, offersNewCard: boolean): string {
 	return (
 		paymentMethods.savedCards[0]?.id ?? paymentMethods.wallets[0] ?? (offersNewCard ? NEW_CARD : '')

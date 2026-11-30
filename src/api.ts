@@ -1,4 +1,4 @@
-import { PaymentSourceType } from './enums'
+import { Network, PaymentSourceType } from './enums'
 import {
 	CreatePaymentDocument,
 	type CreatePaymentMutation,
@@ -6,8 +6,18 @@ import {
 	type GetCheckoutSessionQuery,
 	GetTransactionDocument,
 	type GetTransactionQuery,
+	PaymentMethod,
 } from './graphql/generated/checkout/graphql'
 import type { BlockkitClient, BlockkitErrorShape, PlayerSignInUrlInput } from './types'
+
+/** The card network or wallet of each payment method a checkout can pay with; others have none. */
+const NETWORK_BY_PAYMENT_METHOD: Partial<Record<PaymentMethod, Network>> = {
+	[PaymentMethod.Visa]: Network.Visa,
+	[PaymentMethod.Mastercard]: Network.Mastercard,
+	[PaymentMethod.ApplePay]: Network.ApplePay,
+	[PaymentMethod.GooglePay]: Network.GooglePay,
+	[PaymentMethod.MbWay]: Network.MbWay,
+}
 
 /**
  * Where `<blockkit-checkout>` sends requests when `api-url` isn't set: the origin of the checkout API.
@@ -79,7 +89,20 @@ export const createClient = (options: CreateClientOptions): BlockkitClient => {
 				id: checkoutSessionId,
 			})
 
-			return data.checkoutSession
+			const session = data.checkoutSession
+			if (!session) {
+				return null
+			}
+
+			const { paymentMethods, ...rest } = session
+
+			return {
+				...rest,
+				acceptsCards:
+					paymentMethods.visa.enabled ||
+					paymentMethods.mastercard.enabled ||
+					paymentMethods.cartesBancaires.enabled,
+			}
 		},
 		getPaymentMethods: async () => {
 			// The checkout API takes new cards only: it has no saved cards or wallets yet.
@@ -108,9 +131,13 @@ export const createClient = (options: CreateClientOptions): BlockkitClient => {
 				return null
 			}
 
-			const { id, ...transaction } = data.transaction
+			const { id, paymentMethod, ...transaction } = data.transaction
 
-			return { transactionId: id, ...transaction }
+			return {
+				transactionId: id,
+				...transaction,
+				network: paymentMethod ? (NETWORK_BY_PAYMENT_METHOD[paymentMethod] ?? null) : null,
+			}
 		},
 		playerSignInUrl: (input) => {
 			return toPlayerSignInUrl(apiOrigin(options, DEFAULT_CHECKOUT_API_URL), input)

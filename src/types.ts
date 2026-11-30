@@ -53,6 +53,12 @@ export interface CheckoutSession {
 	/** When the session stops being payable, as an ISO 8601 UTC string. */
 	expiresAt: string
 	lines: CheckoutLine[]
+	/** The providers the shop connected, to offer as ways to sign in. */
+	signInProviders: PlayerSignInProvider[]
+	/** Whether the shop turned on a card method (Visa, Mastercard or Cartes Bancaires). */
+	acceptsCards: boolean
+	/** The Mollie profile that tokenizes new cards; null when the backend has none. */
+	mollie: { profileId: string | null; testmode: boolean }
 	/** The player who signed in for this session, or null until one does. */
 	player: CheckoutPlayer | null
 }

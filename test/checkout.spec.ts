@@ -22,6 +22,9 @@ const session = (overrides: Partial<CheckoutSession> = {}): CheckoutSession => {
 		lines: [
 			{ priceId: 'price_1', quantity: 2, amount: 1000, label: 'Diamond crate', thumbnailUrl: null },
 		],
+		signInProviders: [PlayerSignInProvider.Microsoft, PlayerSignInProvider.Discord],
+		acceptsCards: true,
+		mollie: { profileId: 'pfl_test', testmode: true },
 		player: null,
 		...overrides,
 	}
@@ -180,6 +183,16 @@ describe('BlockkitCheckout', () => {
 			expect(text(element)).toContain('Microsoft')
 		})
 
+		it('offers only the providers the shop connected', async () => {
+			const element = await checkout(clientWith())
+
+			await press(element, 'Continue')
+
+			expect(text(element)).toContain('Microsoft')
+			expect(text(element)).toContain('Discord')
+			expect(text(element)).not.toContain('Twitch')
+		})
+
 		it('warns when the checkout has no shop ID', async () => {
 			const element = await checkout(clientWith(), (el) => {
 				el.shopId = ''
@@ -221,10 +234,10 @@ describe('BlockkitCheckout', () => {
 	})
 
 	describe('paying', () => {
-		const toPayment = async (client: BlockkitClient) => {
+		const toPayment = async (client: BlockkitClient, payingSession: CheckoutSession = signedIn) => {
 			const element = await checkout(client)
 			// Use the signed-in session so the sign-in step has a Continue button.
-			;(element as unknown as { session: CheckoutSession }).session = signedIn
+			;(element as unknown as { session: CheckoutSession }).session = payingSession
 			await press(element, 'Continue')
 			await press(element, 'Continue')
 
@@ -238,6 +251,27 @@ describe('BlockkitCheckout', () => {
 			expect(text(element)).toContain('Pay €20.00')
 		})
 
+		it('offers a new card when the shop takes cards', async () => {
+			const element = await toPayment(clientWith())
+
+			expect(text(element)).toContain('New card')
+		})
+
+		it('hides the new card option when the shop turned cards off', async () => {
+			const element = await toPayment(clientWith(), { ...signedIn, acceptsCards: false })
+
+			expect(text(element)).not.toContain('New card')
+		})
+
+		it('hides the new card option without a Mollie profile', async () => {
+			const element = await toPayment(clientWith(), {
+				...signedIn,
+				mollie: { profileId: null, testmode: false },
+			})
+
+			expect(text(element)).not.toContain('New card')
+		})
+
 		it('warns when there is no way to pay', async () => {
 			const element = await toPayment(
 				clientWith({
@@ -245,6 +279,7 @@ describe('BlockkitCheckout', () => {
 						return { savedCards: [], wallets: [] }
 					},
 				}),
+				{ ...signedIn, acceptsCards: false },
 			)
 
 			expect(bannerHeadings(element)).toContain('No payment methods')

@@ -4,6 +4,6 @@ query GetTransaction($id: ID!) {
 		status
 		amount
 		currency
-		network
+		paymentMethod
 	}
 }

@@ -60,11 +60,24 @@ describe('toBlockkitError', () => {
 describe('createClient', () => {
 	describe('getCheckoutSession', () => {
 		it('posts the query to the API’s /graphql and returns the session', async () => {
-			const session = { id: 'checkout_session_1' }
-			const fetch = fetchReturning(json({ data: { checkoutSession: session } }))
+			const session = {
+				id: 'checkout_session_1',
+				mollie: { profileId: 'pfl_test', testmode: true },
+			}
+			const paymentMethods = {
+				visa: { enabled: false },
+				mastercard: { enabled: true },
+				cartesBancaires: { enabled: false },
+			}
+			const fetch = fetchReturning(
+				json({ data: { checkoutSession: { ...session, paymentMethods } } }),
+			)
 			const client = createClient({ apiUrl: 'https://api.test/', fetch })
 
-			await expect(client.getCheckoutSession('checkout_session_1')).resolves.toEqual(session)
+			await expect(client.getCheckoutSession('checkout_session_1')).resolves.toEqual({
+				...session,
+				acceptsCards: true,
+			})
 
 			const [url, init] = fetch.mock.calls[0] ?? []
 			expect(url).toBe('https://api.test/graphql')
