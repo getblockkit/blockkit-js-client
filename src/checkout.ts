@@ -74,6 +74,20 @@ const RESUME_PARAMETER = 'blockkit_checkout'
 /** Query parameter the sign-in routes add to the return URL when signing in failed. */
 const SIGN_IN_ERROR_PARAMETER = 'player_sign_in_error'
 
+/** Query parameter marking the URL a sign-in popup returns to, so the popup reports back and closes. */
+const POPUP_PARAMETER = 'blockkit_popup'
+
+/** Name of the channel a sign-in popup reports its outcome to the page that opened it on. */
+const SIGN_IN_CHANNEL = 'blockkit:player-sign-in'
+
+/** Name and size of the sign-in popup window. */
+const POPUP_NAME = 'blockkit-player-sign-in'
+const POPUP_WIDTH = 520
+const POPUP_HEIGHT = 720
+
+/** How often to check whether the player closed the sign-in popup, in milliseconds. */
+const POPUP_POLL_MS = 500
+
 /** The `selection` of the new card option. */
 const NEW_CARD = 'new-card'
 
@@ -300,6 +314,14 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 	#cardField?: MollieCardField
 	/** Identifies the current polling, so an older one stops. */
 	#pollId = 0
+	/** Hears the sign-in popup's outcome. */
+	#signInChannel?: BroadcastChannel
+	/** The sign-in popup, while it is open. */
+	#signInPopup?: Window
+	/** Checks whether the player closed the sign-in popup. */
+	#popupTimer?: ReturnType<typeof setInterval>
+	/** What the sign-in popup reported, until the reload that follows reads it. */
+	#signInReturn?: { error?: string }
 
 	constructor() {
 		super()
@@ -316,9 +338,15 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 		this.pollTimedOut = false
 	}
 
+	connectedCallback(): void {
+		super.connectedCallback()
+		this.#listenForSignIn()
+	}
+
 	disconnectedCallback(): void {
 		super.disconnectedCallback()
 		this.#pollId++
+		this.#stopListeningForSignIn()
 		this.#unmountCardField()
 	}
 
@@ -332,6 +360,11 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 
 	protected willUpdate(changed: PropertyValues<this>): void {
 		if (changed.has('checkoutSessionId')) {
+			// This is the sign-in popup, back from the provider: report and close instead of opening.
+			if (this.#finishSignInPopup()) {
+				return
+			}
+
 			this.loadState = 'idle'
 			this.step = 'summary'
 			this.#pollId++
@@ -377,8 +410,12 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 		this.paymentMethods = paymentMethods
 		this.selection = defaultSelection(paymentMethods, Boolean(this.mollieProfileId))
 
-		if (readResumeParameter() === checkoutSessionId) {
-			const signInError = readSignInError()
+		const popupReturn = this.#signInReturn
+
+		this.#signInReturn = undefined
+
+		if (popupReturn || readResumeParameter() === checkoutSessionId) {
+			const signInError = popupReturn ? popupReturn.error : readSignInError()
 
 			this.step = session?.player && !signInError ? 'payment' : 'sign-in'
 			this.signInError = signInError
@@ -798,22 +835,26 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 		this.paymentError = undefined
 	}
 
-	/** Sends the player to sign in at `provider`, to come back to this page with the checkout open. */
+	/**
+	 * Opens the sign-in at `provider` in a popup, and carries on here once it reports back. When
+	 * the browser blocks the popup, sends this page to sign in and back instead.
+	 */
 	#signIn(provider: PlayerSignInProvider): void {
 		try {
-			const returnUrl = new URL(window.location.href)
-			returnUrl.searchParams.delete(SIGN_IN_ERROR_PARAMETER)
-			returnUrl.searchParams.set(RESUME_PARAMETER, this.checkoutSessionId)
-
-			const url = this.api.playerSignInUrl({
-				shopId: this.shopId,
-				provider,
-				checkoutSessionId: this.checkoutSessionId,
-				returnUrl: returnUrl.toString(),
-			})
+			const popup = window.open(
+				'',
+				POPUP_NAME,
+				`popup,width=${POPUP_WIDTH},height=${POPUP_HEIGHT},left=${popupOffset(window.screenX, window.outerWidth, POPUP_WIDTH)},top=${popupOffset(window.screenY, window.outerHeight, POPUP_HEIGHT)}`,
+			)
 
 			this.redirecting = true
-			window.location.assign(url)
+
+			if (popup) {
+				popup.location.href = this.#signInUrl(provider, true)
+				this.#watchSignInPopup(popup)
+			} else {
+				window.location.assign(this.#signInUrl(provider, false))
+			}
 		} catch (error) {
 			const shape = toBlockkitError(error)
 
@@ -821,6 +862,101 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 			this.signInError = shape.message
 			this.emit(BlockkitEvent.Error, { error: shape })
 		}
+	}
+
+	/** The URL that signs the player in at `provider` and returns to this page, as a popup or not. */
+	#signInUrl(provider: PlayerSignInProvider, popup: boolean): string {
+		const returnUrl = new URL(window.location.href)
+
+		returnUrl.searchParams.delete(SIGN_IN_ERROR_PARAMETER)
+		returnUrl.searchParams.set(RESUME_PARAMETER, this.checkoutSessionId)
+
+		if (popup) {
+			returnUrl.searchParams.set(POPUP_PARAMETER, '1')
+		} else {
+			returnUrl.searchParams.delete(POPUP_PARAMETER)
+		}
+
+		return this.api.playerSignInUrl({
+			shopId: this.shopId,
+			provider,
+			checkoutSessionId: this.checkoutSessionId,
+			returnUrl: returnUrl.toString(),
+		})
+	}
+
+	/** Re-enables the sign-in buttons if the player closes the popup without finishing. */
+	#watchSignInPopup(popup: Window): void {
+		this.#signInPopup = popup
+		clearInterval(this.#popupTimer)
+		this.#popupTimer = setInterval(() => {
+			if (popup.closed) {
+				this.#stopWatchingSignInPopup()
+				this.redirecting = false
+			}
+		}, POPUP_POLL_MS)
+	}
+
+	#stopWatchingSignInPopup(): void {
+		clearInterval(this.#popupTimer)
+		this.#popupTimer = undefined
+		this.#signInPopup = undefined
+	}
+
+	/** Listens for the sign-in popup to report back. */
+	#listenForSignIn(): void {
+		if (this.#signInChannel || typeof BroadcastChannel === 'undefined') {
+			return
+		}
+
+		this.#signInChannel = new BroadcastChannel(SIGN_IN_CHANNEL)
+		this.#signInChannel.addEventListener('message', (event: MessageEvent<unknown>) => {
+			const data = event.data as { checkoutSessionId?: string; error?: string } | null
+
+			if (!data || data.checkoutSessionId !== this.checkoutSessionId) {
+				return
+			}
+
+			this.#signInPopup?.close()
+			this.#stopWatchingSignInPopup()
+			this.redirecting = false
+			this.#signInReturn = { error: data.error }
+			this.reload()
+		})
+	}
+
+	#stopListeningForSignIn(): void {
+		this.#signInChannel?.close()
+		this.#signInChannel = undefined
+		this.#stopWatchingSignInPopup()
+	}
+
+	/**
+	 * When this page is the sign-in popup, back from the provider, tells the page that opened it
+	 * how the sign-in went and closes the window. Returns whether it did.
+	 */
+	#finishSignInPopup(): boolean {
+		if (
+			!this.checkoutSessionId ||
+			readResumeParameter() !== this.checkoutSessionId ||
+			!readPopupParameter() ||
+			typeof BroadcastChannel === 'undefined'
+		) {
+			return false
+		}
+
+		const channel = new BroadcastChannel(SIGN_IN_CHANNEL)
+
+		channel.postMessage({
+			checkoutSessionId: this.checkoutSessionId,
+			error: readSignInError(),
+		})
+		channel.close()
+		window.close()
+
+		// Still here: the browser wouldn't close it, so carry on in this window.
+		clearResumeParametersKeepingResume()
+		return false
 	}
 
 	/** Pays with the picked option, then follows the payment on the status screen. */
@@ -1084,6 +1220,24 @@ function readResumeParameter(): string | null {
 /** Why the sign-in the page was returned from failed, if it did. */
 function readSignInError(): string | undefined {
 	return new URL(window.location.href).searchParams.get(SIGN_IN_ERROR_PARAMETER) ?? undefined
+}
+
+/** Whether the page is the one a sign-in popup returned to, from `POPUP_PARAMETER`. */
+function readPopupParameter(): boolean {
+	return new URL(window.location.href).searchParams.has(POPUP_PARAMETER)
+}
+
+/** Where to put a popup of `size` so it is centered over the window at `origin` of `outer` size. */
+function popupOffset(origin: number, outer: number, size: number): number {
+	return Math.max(0, Math.round(origin + (outer - size) / 2))
+}
+
+/** Takes the popup marker off the address bar, leaving the sign-in's result for this window to read. */
+function clearResumeParametersKeepingResume(): void {
+	const url = new URL(window.location.href)
+
+	url.searchParams.delete(POPUP_PARAMETER)
+	window.history.replaceState(window.history.state, '', url)
 }
 
 /** Takes the sign-in's query parameters off the address bar, so a reload doesn't resume again. */
