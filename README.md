@@ -9,6 +9,15 @@ The checkout is always an overlay. The player portal can be **embedded** in the 
 
 ## Install
 
+The package is published to [GitHub Packages](https://github.com/orgs/getblockkit/packages), not npmjs.com. GitHub's registry needs a token even for public packages, so point the `@getblockkit` scope at it in your `.npmrc`:
+
+```ini
+@getblockkit:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+```
+
+Set `NODE_AUTH_TOKEN` to a GitHub token with `read:packages` (locally, `export NODE_AUTH_TOKEN=$(gh auth token)` after `gh auth refresh -s read:packages`; in CI, a build secret). Then:
+
 ```sh
 npm install @getblockkit/js-client
 ```
@@ -17,10 +26,10 @@ npm install @getblockkit/js-client
 import '@getblockkit/js-client' // registers both elements
 ```
 
-Or with a script tag (Lit is bundled in):
+For a page without a bundler, copy `node_modules/@getblockkit/js-client/dist/blockkit.js` (Lit is bundled in) to your own static assets and load it:
 
 ```html
-<script type="module" src="https://unpkg.com/@getblockkit/js-client/dist/blockkit.js"></script>
+<script type="module" src="/blockkit.js"></script>
 ```
 
 ## First payment
@@ -183,15 +192,23 @@ Types are in `src/types.ts`.
 
 ## Demo storefront
 
-The demo storefront, a [Next.js Commerce](https://github.com/vercel/commerce) port that sells a BlockKit shop's catalog and pays with `<blockkit-checkout>`, lives in the `blockkit-shop` repo. It depends on this package through `file:../blockkit-js-client`, so run `npm run build` here first. See its `.env.example` and `wrangler.jsonc` for settings.
+The demo storefront, a [Next.js Commerce](https://github.com/vercel/commerce) port that sells a BlockKit shop's catalog and pays with `<blockkit-checkout>`, lives in the `blockkit-shop` repo. See its `.env.example` and `wrangler.jsonc` for settings.
 
 ## Development
 
 ```sh
-npm run dev        # builds the package, then runs the demo storefront (set NODE_AUTH_TOKEN for @getblockkit/* installs, see .npmrc)
+npm install        # needs NODE_AUTH_TOKEN for @getblockkit/* packages, see .npmrc
 npm run build      # dist/index.js (Lit external), dist/blockkit.js (standalone), .d.ts
 npm run typecheck
 npm test
 npm run graphql:codegen   # after a backend schema change
 npm run biome:lint
 ```
+
+## Releasing
+
+Bump `version` in `package.json`, then publish a GitHub release tagged `v<version>`. The `Publish package` workflow typechecks, tests, builds and runs `npm publish` to GitHub Packages. Releases are the only trigger.
+
+## License
+
+MIT

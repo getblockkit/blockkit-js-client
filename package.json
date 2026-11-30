@@ -1,9 +1,13 @@
 {
 	"name": "@getblockkit/js-client",
-	"version": "0.0.0",
+	"version": "0.1.0",
 	"description": "BlockKit's embeddable storefront components: <blockkit-checkout> and <blockkit-player-portal>, as Lit web components.",
+	"repository": {
+		"type": "git",
+		"url": "git+https://github.com/getblockkit/blockkit-js-client.git"
+	},
 	"type": "module",
-	"license": "UNLICENSED",
+	"license": "MIT",
 	"main": "./dist/index.js",
 	"module": "./dist/index.js",
 	"types": "./dist/index.d.ts",
@@ -41,5 +45,8 @@
 		"typescript": "^5.5.2",
 		"vite": "^8.3.8",
 		"vitest": "~5.0.3"
+	},
+	"publishConfig": {
+		"registry": "https://npm.pkg.github.com"
 	}
 }
