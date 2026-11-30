@@ -146,7 +146,7 @@ describe('MollieCardField', () => {
 
 		scripts[0]?.dispatchEvent(new Event('error'))
 
-		await expect(first).rejects.toThrow('Mollie.js failed to load')
+		await expect(first).rejects.toThrow('Failed to load https://js.mollie.com/v1/mollie.js')
 
 		const second = field.mount(document.createElement('div'))
 

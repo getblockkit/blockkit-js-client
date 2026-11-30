@@ -1,4 +1,5 @@
 import { BlockkitError } from './api'
+import { loadScript } from './load-script'
 
 /** Mollie.js, which renders the card fields in iframes and tokenizes the card in the browser. */
 const MOLLIE_SCRIPT_URL = 'https://js.mollie.com/v1/mollie.js'
@@ -27,38 +28,17 @@ declare global {
 	}
 }
 
-/** Mollie.js loading, shared by every checkout on the page. */
-let mollieScript: Promise<MollieFactory> | undefined
-
 /** Loads Mollie.js once and resolves with its `Mollie` factory. */
-function loadMollie(): Promise<MollieFactory> {
-	mollieScript ??= new Promise<MollieFactory>((resolve, reject) => {
-		if (window.Mollie) {
-			resolve(window.Mollie)
-			return
-		}
+async function loadMollie(): Promise<MollieFactory> {
+	if (!window.Mollie) {
+		await loadScript(MOLLIE_SCRIPT_URL)
+	}
 
-		const script = document.createElement('script')
-		script.src = MOLLIE_SCRIPT_URL
-		script.async = true
-		script.addEventListener('load', () => {
-			if (window.Mollie) {
-				resolve(window.Mollie)
-			} else {
-				reject(new Error('Mollie.js loaded without defining Mollie'))
-			}
-		})
-		script.addEventListener('error', () => {
-			reject(new Error('Mollie.js failed to load'))
-		})
-		document.head.append(script)
-	}).catch((error: unknown) => {
-		// Let a later attempt try again.
-		mollieScript = undefined
-		throw error
-	})
+	if (!window.Mollie) {
+		throw new Error('Mollie.js loaded without defining Mollie')
+	}
 
-	return mollieScript
+	return window.Mollie
 }
 
 /**
