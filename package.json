@@ -1,20 +1,45 @@
 {
-	"name": "blockkit-js-client",
-	"private": true,
+	"name": "@getblockkit/js-client",
+	"version": "0.0.0",
+	"description": "BlockKit's embeddable storefront components: <blockkit-checkout> and <blockkit-player-portal>, as Lit web components.",
 	"type": "module",
-	"workspaces": [
-		"apps/*",
-		"packages/*"
+	"license": "UNLICENSED",
+	"main": "./dist/index.js",
+	"module": "./dist/index.js",
+	"types": "./dist/index.d.ts",
+	"unpkg": "./dist/blockkit.js",
+	"exports": {
+		".": {
+			"types": "./dist/index.d.ts",
+			"default": "./dist/index.js"
+		},
+		"./standalone": "./dist/blockkit.js"
+	},
+	"files": [
+		"dist"
 	],
+	"sideEffects": true,
 	"scripts": {
+		"build": "vite build && vite build --config vite.standalone.config.ts && tsc -p tsconfig.build.json",
+		"graphql:codegen": "graphql-codegen --config graphql-codegen.yml",
+		"test": "vitest run",
+		"typecheck": "tsc",
 		"biome:format": "biome format --write",
 		"biome:lint": "biome check",
-		"biome:lint:fix": "biome check --write",
-		"build": "npm run build -w @getblockkit/js-client",
-		"dev": "npm run build && npm run dev -w @getblockkit/commerce",
-		"typecheck": "npm run typecheck --workspaces --if-present"
+		"biome:lint:fix": "biome check --write"
+	},
+	"dependencies": {
+		"lit": "^3.3.3"
 	},
 	"devDependencies": {
-		"@biomejs/biome": "^2.6.6"
+		"@biomejs/biome": "^2.6.6",
+		"@graphql-codegen/cli": "^8.0.0",
+		"@graphql-codegen/client-preset": "^7.0.0",
+		"@graphql-typed-document-node/core": "^3.2.0",
+		"@types/node": "^26.6.6",
+		"graphql": "^17.1.0",
+		"typescript": "^5.5.2",
+		"vite": "^8.3.8",
+		"vitest": "~5.0.3"
 	}
 }

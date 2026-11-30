@@ -6,7 +6,7 @@
 		"useIgnoreFile": true
 	},
 	"files": {
-		"includes": ["**", "!dist", "!**/generated", "!**/*.md"]
+		"includes": ["**", "!dist", "!**/generated", "!**/*.svg", "!**/*.md"]
 	},
 	"css": {
 		"parser": {

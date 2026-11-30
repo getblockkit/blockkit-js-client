@@ -1,0 +1,130 @@
+/*
+ * Design tokens for @getblockkit/design-system. Import once per page; the components read these through their
+ * shadow roots. Values match the dashboard's theme. Add the `dark` class to an ancestor for dark mode.
+ * The font is not bundled: load Geist yourself (e.g. from @fontsource-variable/geist).
+ */
+:root {
+	--blockkit-font-sans: "Geist Variable", "Geist", ui-sans-serif, system-ui, sans-serif;
+	--blockkit-font-mono:
+		"Geist Mono Variable", "Geist Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+	--blockkit-space-sm: 0.5rem;
+	--blockkit-space-md: 1rem;
+	--blockkit-space-lg: 1.5rem;
+
+	--blockkit-text-2xs: 0.6875rem;
+	--blockkit-text-2xs-line-height: 0.875rem;
+	--blockkit-text-xs: 0.75rem;
+	--blockkit-text-xs-line-height: 1rem;
+	--blockkit-text-sm: 0.8125rem;
+	--blockkit-text-sm-line-height: 1.25rem;
+	--blockkit-text-md: 0.875rem;
+	--blockkit-text-md-line-height: 1.25rem;
+	--blockkit-text-lg: 1rem;
+	--blockkit-text-lg-line-height: 1.5rem;
+	--blockkit-text-xl: 1.25rem;
+	--blockkit-text-xl-line-height: 1.75rem;
+	--blockkit-text-2xl: 1.5rem;
+	--blockkit-text-2xl-line-height: 2rem;
+	--blockkit-text-3xl: 2.25rem;
+	--blockkit-text-3xl-line-height: 2.5rem;
+
+	--blockkit-border: oklch(0.93 0.007 106.5);
+	--blockkit-muted-foreground: oklch(0.58 0.031 107.3);
+	/*
+	 * The border style every bordered component uses: a thin solid border, darker than the surface, and rounded corners.
+	 */
+	--blockkit-sidebar-width: 5rem;
+	--blockkit-avatar-size: 2.25rem;
+	--blockkit-border-width: 1px;
+	--blockkit-radius: 0.75rem;
+	--blockkit-radius-sm: 0.625rem;
+
+	--blockkit-card: oklch(1 0 0);
+	--blockkit-card-foreground: oklch(0.153 0.006 107.1);
+	--blockkit-card-border: oklch(0.89 0.008 106.5);
+	--blockkit-card-header: oklch(0.985 0.002 106.5);
+	/* The edge where a blockkit-modal's or blockkit-bottom-sheet's top corners catch the light: a
+	   faint dark line on the light page, a faint light one on the dark page, so it reads the same
+	   in both. */
+	--blockkit-overlay-edge: oklch(0 0 0 / 14%);
+
+	--blockkit-button-primary-border: oklch(0.64 0.13 293);
+
+	--blockkit-sidebar: oklch(0.988 0.003 106.5);
+	--blockkit-sidebar-foreground: oklch(0.153 0.006 107.1);
+	--blockkit-sidebar-accent: oklch(0.966 0.005 106.5);
+	--blockkit-sidebar-ring: oklch(0.737 0.021 106.9);
+
+	/* Menu: hovered and selected rows. */
+	--blockkit-dropdown-accent: oklch(0.955 0.005 106.5);
+
+	/* Checkbox: a near-black fill with a white tick in both themes. */
+	--blockkit-checkbox-checked: oklch(0.2 0.004 107);
+	--blockkit-checkbox-border: oklch(0.75 0.012 106.9);
+
+	/* Inputs: the border on hover, the focused border and glow, and the colour of an error. */
+	--blockkit-input-border-hover: oklch(0.78 0.01 106.5);
+	--blockkit-input-focus: var(--blockkit-info-foreground);
+	--blockkit-input-danger: var(--blockkit-danger-foreground);
+
+	/* Danger button: a red fill with white text. */
+	--blockkit-button-danger: oklch(0.577 0.215 27.3);
+
+	/*
+	 * Tones, shared by everything tinted (`blockkit-badge`, `blockkit-avatar`, `blockkit-icon`, the
+	 * selected `blockkit-sidebar-item`): a pale fill and a strong colour for text, icons and borders. Info and
+	 * danger are the input's focus and error colours.
+	 */
+	--blockkit-neutral-background: oklch(0.94 0.012 255);
+	--blockkit-neutral-foreground: oklch(0.55 0.05 257);
+	--blockkit-info-background: oklch(0.95 0.03 265);
+	--blockkit-info-foreground: oklch(0.6 0.17 265);
+	--blockkit-success-background: oklch(0.95 0.052 163.051);
+	--blockkit-success-foreground: oklch(0.6 0.15 163);
+	--blockkit-warning-background: oklch(0.962 0.059 95.617);
+	--blockkit-warning-foreground: oklch(0.64 0.17 60);
+	--blockkit-danger-background: oklch(0.936 0.032 17.717);
+	--blockkit-danger-foreground: oklch(0.577 0.215 27.3);
+	--blockkit-accent-background: oklch(0.943 0.029 294.588);
+	--blockkit-accent-foreground: oklch(0.56 0.24 293);
+}
+
+.dark {
+	--blockkit-border: oklch(1 0 0 / 10%);
+	--blockkit-muted-foreground: oklch(0.737 0.021 106.9);
+	--blockkit-card: oklch(0.277 0.004 264.5);
+	--blockkit-card-foreground: oklch(0.988 0.003 106.5);
+	--blockkit-card-border: oklch(0.222 0.004 264.5);
+	--blockkit-card-header: oklch(0.3 0.004 264.5);
+	--blockkit-overlay-edge: oklch(1 0 0 / 20%);
+
+	--blockkit-sidebar: oklch(0.2 0.008 107);
+	--blockkit-sidebar-foreground: oklch(0.988 0.003 106.5);
+	--blockkit-sidebar-accent: oklch(0.3 0.013 107);
+	--blockkit-sidebar-ring: oklch(0.58 0.031 107.3);
+
+	--blockkit-dropdown-accent: oklch(0.33 0.004 264.5);
+
+	--blockkit-checkbox-checked: oklch(0.13 0.004 264.5);
+	--blockkit-checkbox-border: oklch(0.5 0.01 264.5);
+
+	--blockkit-input-border-hover: oklch(0.4 0.006 264.5);
+	/* Set again so they follow the dark tones when `dark` is on an element below the root. */
+	--blockkit-input-focus: var(--blockkit-info-foreground);
+	--blockkit-input-danger: var(--blockkit-danger-foreground);
+	--blockkit-button-danger: oklch(0.6 0.2 25);
+
+	--blockkit-neutral-background: oklch(0.279 0.041 260.031);
+	--blockkit-neutral-foreground: oklch(0.76 0.05 257);
+	--blockkit-info-background: oklch(0.29 0.07 265);
+	--blockkit-info-foreground: oklch(0.7 0.14 265);
+	--blockkit-success-background: oklch(0.262 0.051 172.552);
+	--blockkit-success-foreground: oklch(0.72 0.15 163);
+	--blockkit-warning-background: oklch(0.279 0.077 45.635);
+	--blockkit-warning-foreground: oklch(0.78 0.15 75);
+	--blockkit-danger-background: oklch(0.258 0.092 26.042);
+	--blockkit-danger-foreground: oklch(0.66 0.19 22);
+	--blockkit-accent-background: oklch(0.283 0.141 291.089);
+	--blockkit-accent-foreground: oklch(0.7 0.17 293);
+}
