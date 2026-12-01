@@ -1,6 +1,6 @@
 {
 	"name": "@getblockkit/js-client",
-	"version": "0.2.0",
+	"version": "0.3.0",
 	"description": "BlockKit's embeddable storefront components: <blockkit-checkout> and <blockkit-player-portal>, as Lit web components.",
 	"repository": {
 		"type": "git",
