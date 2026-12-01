@@ -1,8 +1,18 @@
 import './ui'
-import { css, html, nothing, type PropertyValues, type TemplateResult, unsafeCSS } from 'lit'
+import { css, html, nothing, type PropertyValues, type TemplateResult } from 'lit'
 import { unsafeHTML } from 'lit/directives/unsafe-html.js'
-import { type BlockkitError, toBlockkitError } from './api'
+import { BlockkitError, toBlockkitError } from './api'
 import { BlockkitElement } from './base-element'
+import {
+	addCartLine,
+	type CartState,
+	cartCount,
+	EMPTY_CART,
+	MAX_LINE_QUANTITY,
+	readCart,
+	setCartLineQuantity,
+	writeCart,
+} from './cart'
 import {
 	BlockkitEvent,
 	Network,
@@ -13,12 +23,15 @@ import {
 } from './enums'
 import { formatMoney } from './format'
 import { MollieCardField } from './mollie'
+import { tokenStyles } from './token-styles'
 import type {
 	BlockkitClient,
 	BlockkitErrorShape,
+	CartLineInput,
 	CheckoutLine,
 	CheckoutPlayer,
 	CheckoutSession,
+	Money,
 	Payment,
 	PaymentMethods,
 	PaymentSource,
@@ -26,18 +39,20 @@ import type {
 } from './types'
 import applePayIcon from './ui/svgs/apple-pay.svg?raw'
 import checkCircleIcon from './ui/svgs/check-circle.svg?raw'
-import chevronLeftIcon from './ui/svgs/chevron-left.svg?raw'
 import creditCardIcon from './ui/svgs/credit-card.svg?raw'
 import discordIcon from './ui/svgs/discord.svg?raw'
 import googlePayIcon from './ui/svgs/google-pay.svg?raw'
 import mastercardIcon from './ui/svgs/mastercard.svg?raw'
 import mbwayIcon from './ui/svgs/mbway.svg?raw'
 import microsoftIcon from './ui/svgs/microsoft.svg?raw'
+import minusIcon from './ui/svgs/minus.svg?raw'
+import plusIcon from './ui/svgs/plus.svg?raw'
 import shoppingBagOpenIcon from './ui/svgs/shopping-bag-open.svg?raw'
 import steamIcon from './ui/svgs/steam.svg?raw'
+import trashIcon from './ui/svgs/trash.svg?raw'
 import twitchIcon from './ui/svgs/twitch.svg?raw'
 import visaIcon from './ui/svgs/visa.svg?raw'
-import tokensCss from './ui/tokens.css?inline'
+import xIcon from './ui/svgs/x.svg?raw'
 
 /** Handlers set on the object `blockkit:ready` delivers, as an alternative to listening for events. */
 export interface CheckoutCallbacks {
@@ -50,20 +65,8 @@ export interface CheckoutCallbacks {
 /** The checkout's screens, in order. */
 type CheckoutStep = 'summary' | 'sign-in' | 'payment' | 'status'
 
-/** The screens in the order the progress bar shows them. */
-const STEPS: CheckoutStep[] = ['summary', 'sign-in', 'payment', 'status']
-
 /** How often the status screen asks for the payment. */
 const POLL_INTERVAL_MS = 2_500
-
-/**
- * The tokens' `:root {` rule. Whitespace is optional: a production build minifies the inlined CSS
- * to `:root{`.
- */
-const ROOT_SELECTOR_REGEX = /:root\s*\{/
-
-/** The tokens' `.dark {` rule, after the start of the file, a newline or a `}` (minified). */
-const DARK_SELECTOR_REGEX = /(^|[\s}])\.dark\s*\{/
 
 /** How long the status screen waits for a payment to settle before telling the player it's still going. */
 const POLL_TIMEOUT_MS = 3 * 60_000
@@ -90,6 +93,9 @@ const POPUP_HEIGHT = 720
 
 /** How often to check whether the player closed the sign-in popup, in milliseconds. */
 const POPUP_POLL_MS = 500
+
+/** The error code of a checkout session that expired or was paid. */
+const CHECKOUT_SESSION_NOT_FOUND = 'CHECKOUT_SESSION_NOT_FOUND'
 
 /** The `selection` of the new card option. */
 const NEW_CARD = 'new-card'
@@ -145,19 +151,15 @@ const NETWORKS: Record<Network, { label: string; icon: string }> = {
 }
 
 /**
- * The design system's tokens, set on the element rather than the page's `:root`, so the checkout
- * looks the same on any page. `class="blockkit-dark-theme"` switches to the dark ones.
- */
-const tokenStyles = unsafeCSS(
-	tokensCss
-		.replace(ROOT_SELECTOR_REGEX, ':host {')
-		.replace(DARK_SELECTOR_REGEX, '$1:host(.blockkit-dark-theme) {'),
-)
-
-/**
  * `<blockkit-checkout checkout-session-id="…" shop-id="…">`: an overlay that takes a player
  * through paying a checkout session, on four screens: the order, signing in, picking how to pay,
  * and the payment's status until it settles.
+ *
+ * Without a `checkout-session-id`, it is the shop's cart, as Shopify's cart: the player's browser
+ * builds the checkout session itself, through `<blockkit-add-to-cart>` (or `addToCart()`), and the
+ * order screen gets a quantity stepper on each line. The cart is kept in `localStorage` per shop,
+ * is made again once its checkout session expires, and is emptied once it's paid.
+ * `<blockkit-open-cart>` opens it.
  *
  * Open it with `show()` or the `open` attribute. It opens by itself when the player comes back
  * from signing in or from 3-D Secure.
@@ -165,7 +167,7 @@ const tokenStyles = unsafeCSS(
  * Slots: `checkout-complete` replaces the success screen, `checkout-expired` the expired screen,
  * `checkout-error` the load error screen.
  * Events: `blockkit:ready`, `blockkit:payment-success`, `blockkit:payment-failure`,
- * `blockkit:error`, `blockkit:open` and `blockkit:close`.
+ * `blockkit:error`, `blockkit:open`, `blockkit:close` and, for a cart, `blockkit:cart-change`.
  */
 export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 	static properties = {
@@ -183,6 +185,11 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 		payment: { state: true },
 		pollTimedOut: { state: true },
 		pollError: { state: true },
+		cartBusy: { state: true },
+		cartError: { state: true },
+		couponCode: { state: true },
+		couponBusy: { state: true },
+		couponError: { state: true },
 	}
 
 	static styles = [
@@ -204,22 +211,6 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 				display: block;
 			}
 
-			.progress {
-				display: grid;
-				grid-template-columns: repeat(4, 1fr);
-				gap: 0.25rem;
-			}
-
-			.progress span {
-				height: 0.1875rem;
-				border-radius: 9999px;
-				background: var(--blockkit-border);
-			}
-
-			.progress span[data-done] {
-				background: var(--blockkit-card-foreground);
-			}
-
 			.logo {
 				width: 2.5rem;
 				aspect-ratio: 1;
@@ -230,6 +221,81 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 				align-items: baseline;
 				justify-content: space-between;
 				gap: var(--blockkit-space-md);
+			}
+
+			.stepper {
+				display: flex;
+				align-items: center;
+				gap: 0.25rem;
+			}
+
+			/* Filled, borderless steps, so the quantity reads as one control rather than two buttons. */
+			.stepper blockkit-button {
+				--blockkit-button-background: var(--blockkit-sidebar-accent);
+				--blockkit-button-border: transparent;
+			}
+
+			.coupon {
+				display: flex;
+				flex-direction: column;
+				gap: var(--blockkit-space-sm);
+			}
+
+			.totals {
+				display: flex;
+				flex-direction: column;
+				gap: var(--blockkit-space-sm);
+				padding: var(--blockkit-space-md);
+				border-radius: var(--blockkit-radius);
+				background: var(--blockkit-sidebar-accent);
+			}
+
+			.promo {
+				display: flex;
+				align-items: center;
+				gap: var(--blockkit-space-sm);
+				min-height: 2.75rem;
+				padding: 0 0.375rem 0 0.875rem;
+				border: var(--blockkit-border-width) solid var(--blockkit-card-border);
+				border-radius: var(--blockkit-radius-sm);
+			}
+
+			.promo:focus-within {
+				border-color: var(--blockkit-input-focus);
+			}
+
+			.promo[data-invalid] {
+				border-color: var(--blockkit-input-danger);
+			}
+
+			.promo-input {
+				all: unset;
+				flex: 1;
+				min-width: 0;
+				font-size: var(--blockkit-text-sm);
+				color: var(--blockkit-card-foreground);
+				text-transform: uppercase;
+			}
+
+			.promo-input::placeholder {
+				color: var(--blockkit-muted-foreground);
+				text-transform: none;
+			}
+
+			.promo-code {
+				flex: 1;
+				min-width: 0;
+			}
+
+			.promo-status {
+				display: flex;
+				align-items: center;
+				gap: 0.375rem;
+			}
+
+			.quantity {
+				min-width: 1.5rem;
+				text-align: center;
 			}
 
 			.card-fields {
@@ -291,7 +357,7 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 		`,
 	]
 
-	/** ID (`checkout_session_…`) of the checkout session to pay, from the merchant's `createCheckoutSession`. */
+	/** ID (`checkout_session_…`) of a checkout session to pay instead of the shop's cart. */
 	declare checkoutSessionId: string
 	/** The shop's ID (the `X-BlockKit-Shop-Id` value), for the player sign-in. */
 	declare shopId: string
@@ -317,6 +383,16 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 	declare protected pollTimedOut: boolean
 	/** Why the status screen couldn't ask for the payment. */
 	declare protected pollError?: BlockkitErrorShape
+	/** Whether the cart is being changed. */
+	declare protected cartBusy: boolean
+	/** Why the last change to the cart failed. */
+	declare protected cartError?: BlockkitErrorShape
+	/** What the player typed in the promo code field. */
+	declare protected couponCode: string
+	/** Whether a promo code is being applied or taken off. */
+	declare protected couponBusy: boolean
+	/** Why the last promo code change failed. */
+	declare protected couponError?: BlockkitErrorShape
 
 	/** The page element Mollie's card field is mounted in, slotted into the payment screen. */
 	readonly #cardFieldHost = createCardFieldHost()
@@ -324,6 +400,10 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 	#cardField?: MollieCardField
 	/** Identifies the current polling, so an older one stops. */
 	#pollId = 0
+	/** ID of the player last told to the page with `blockkit:player-change`. */
+	#playerId?: string
+	/** The total last told to the page with `blockkit:total-change`, as `amount currency`. */
+	#totalKey?: string
 	/** Hears the sign-in popup's outcome. */
 	#signInChannel?: BroadcastChannel
 	/** The sign-in popup, while it is open. */
@@ -332,6 +412,14 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 	#popupTimer?: ReturnType<typeof setInterval>
 	/** What the sign-in popup reported, until the reload that follows reads it. */
 	#signInReturn?: { error?: string }
+	/** The cart, when this checkout is one: its checkout session and lines. */
+	#cart: CartState = EMPTY_CART
+	/** Whether the page set `checkout-session-id`, so this checkout pays that session, not a cart. */
+	#explicitSession = false
+	/** Set while the cart changes `checkoutSessionId`, so the change isn't taken as the page's. */
+	#fromCart = false
+	/** Set while the cart changes `checkoutSessionId` under an open screen, which stays as it is. */
+	#keepScreen = false
 
 	constructor() {
 		super()
@@ -344,6 +432,118 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 		this.redirecting = false
 		this.paying = false
 		this.pollTimedOut = false
+		this.cartBusy = false
+		this.couponCode = ''
+		this.couponBusy = false
+	}
+
+	/** The player who signed in for the checkout session, or null until one does. */
+	get player(): CheckoutPlayer | null {
+		return this.session?.player ?? null
+	}
+
+	/** What the player pays for the checkout session, or null until one with lines loads. */
+	get total(): Money | null {
+		const session = this.session
+
+		if (!session || session.lines.length === 0) {
+			return null
+		}
+
+		return { amount: session.amount, currency: session.currency }
+	}
+
+	/** The cart's lines; empty when this checkout pays a session from the merchant. */
+	get cartLines(): CartLineInput[] {
+		return this.#usesCart ? this.#cart.lines : []
+	}
+
+	/**
+	 * Adds `quantity` of a price to the cart, as `<blockkit-add-to-cart>` does. Rejects with the
+	 * error, which the order screen also shows, when the API refuses it.
+	 */
+	async addToCart(priceId: string, quantity = 1): Promise<void> {
+		await this.#changeCart(
+			(checkoutSessionId) => {
+				return this.api.createCartLine({ checkoutSessionId, priceId, quantity })
+			},
+			addCartLine(this.#cart.lines, priceId, quantity),
+		)
+	}
+
+	/** Adds one unit of a price already in the cart. */
+	async increaseCartQuantity(priceId: string): Promise<void> {
+		await this.#changeCart(
+			(checkoutSessionId) => {
+				return this.api.increaseCartLineQuantity({ checkoutSessionId, priceId })
+			},
+			setCartLineQuantity(this.#cart.lines, priceId, this.#quantityOf(priceId) + 1),
+		)
+	}
+
+	/** Takes one unit of a price off the cart, down to 1; `removeFromCart` removes it. */
+	async decreaseCartQuantity(priceId: string): Promise<void> {
+		await this.#changeCart(
+			(checkoutSessionId) => {
+				return this.api.decreaseCartLineQuantity({ checkoutSessionId, priceId })
+			},
+			setCartLineQuantity(this.#cart.lines, priceId, this.#quantityOf(priceId) - 1),
+		)
+	}
+
+	/** Removes a price from the cart; removing the last one deletes the cart. */
+	async removeFromCart(priceId: string): Promise<void> {
+		const lines = setCartLineQuantity(this.#cart.lines, priceId, 0)
+
+		if (lines.length === 0) {
+			await this.clearCart()
+			return
+		}
+
+		await this.#changeCart((checkoutSessionId) => {
+			return this.api.deleteCartLine({ checkoutSessionId, priceId })
+		}, lines)
+	}
+
+	/** Deletes the cart, so it starts over empty. */
+	async clearCart(): Promise<void> {
+		await this.#changeCart(async (checkoutSessionId) => {
+			await this.api.deleteCart({ checkoutSessionId })
+			return null
+		}, [])
+	}
+
+	/**
+	 * Applies one of the shop's promo codes to the checkout session, matched ignoring case. Rejects
+	 * with the error, which the order screen also shows, when the API refuses it.
+	 */
+	async applyCoupon(code: string): Promise<void> {
+		await this.#changeCoupon((checkoutSessionId) => {
+			return this.api.applyCartCoupon({ checkoutSessionId, code })
+		})
+		this.couponCode = ''
+	}
+
+	/** Takes the promo code off the checkout session. */
+	async removeCoupon(): Promise<void> {
+		await this.#changeCoupon((checkoutSessionId) => {
+			return this.api.removeCartCoupon({ checkoutSessionId })
+		})
+	}
+
+	/** Hides the checkout; a paid cart starts over empty the next time it opens. */
+	close(): void {
+		super.close()
+
+		if (this.#usesCart && !this.#cart.checkoutSessionId && this.checkoutSessionId) {
+			this.#fromCart = true
+			this.checkoutSessionId = ''
+		}
+	}
+
+	/** Whether this checkout is the shop's cart: it has a shop, and the page set no session. */
+	get #usesCart(): boolean {
+		return !this.#explicitSession && Boolean(this.shopId)
 	}
 
 	connectedCallback(): void {
@@ -367,12 +567,36 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 	}
 
 	protected willUpdate(changed: PropertyValues<this>): void {
+		let sessionChanged = false
+
 		if (changed.has('checkoutSessionId')) {
-			// This is the sign-in popup, back from the provider: report and close instead of opening.
-			if (this.#finishSignInPopup()) {
-				return
+			if (!this.#fromCart) {
+				this.#explicitSession = Boolean(this.checkoutSessionId)
 			}
 
+			sessionChanged = !this.#keepScreen
+			this.#fromCart = false
+			this.#keepScreen = false
+		}
+
+		// A cart's session is the one its shop's cart was left with, on this page or another.
+		if (changed.has('shopId') && this.#usesCart) {
+			this.#cart = readCart(this.shopId)
+
+			const checkoutSessionId = this.#cart.checkoutSessionId ?? ''
+
+			if (checkoutSessionId !== this.checkoutSessionId) {
+				this.checkoutSessionId = checkoutSessionId
+				sessionChanged = true
+			}
+		}
+
+		// This is the sign-in popup, back from the provider: report and close instead of opening.
+		if (sessionChanged && this.#finishSignInPopup()) {
+			return
+		}
+
+		if (sessionChanged) {
 			this.loadState = 'idle'
 			this.step = 'summary'
 			this.#pollId++
@@ -393,6 +617,19 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 	protected updated(changed: PropertyValues<this>): void {
 		super.updated(changed)
 		this.#syncCardField()
+
+		if (this.player?.id !== this.#playerId) {
+			this.#playerId = this.player?.id
+			this.emit(BlockkitEvent.PlayerChange, { player: this.player })
+		}
+
+		const total = this.total
+		const totalKey = total ? `${total.amount} ${total.currency}` : undefined
+
+		if (totalKey !== this.#totalKey) {
+			this.#totalKey = totalKey
+			this.emit(BlockkitEvent.TotalChange, { total })
+		}
 	}
 
 	protected async load(client: BlockkitClient): Promise<void> {
@@ -402,6 +639,11 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 		this.paymentError = undefined
 		this.signInError = undefined
 
+		// An empty cart has nothing to load.
+		if (this.#usesCart && !checkoutSessionId) {
+			return
+		}
+
 		// The session is gone once paid; follow its payment instead.
 		if (pendingTransactionId) {
 			this.step = 'status'
@@ -409,10 +651,12 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 			return
 		}
 
-		const [session, paymentMethods] = await Promise.all([
+		const [loaded, paymentMethods] = await Promise.all([
 			client.getCheckoutSession(checkoutSessionId),
 			client.getPaymentMethods(checkoutSessionId),
 		])
+		// A cart outlives its checkout session: make a new one of the same lines once it expired.
+		const session = loaded ?? (await this.#renewCart(client))
 
 		this.session = session
 		this.paymentMethods = paymentMethods
@@ -439,9 +683,14 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 		const { heading, description } = this.#headings()
 
 		return html`<blockkit-modal
+			mobile
 			.heading=${heading}
 			.description=${description}
 			?open=${this.open}
+			?back=${this.step === 'sign-in' || (this.step === 'payment' && !this.paying)}
+			@blockkit-back=${() => {
+				this.#goTo(this.step === 'payment' ? 'sign-in' : 'summary')
+			}}
 			@blockkit-close=${() => {
 				this.close()
 			}}
@@ -489,6 +738,10 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 
 	/** The modal's heading and description for the screen showing. */
 	#headings(): { heading: string; description: string } {
+		if (this.#usesCart && !this.checkoutSessionId) {
+			return { heading: 'Your cart', description: '' }
+		}
+
 		if (this.loadState !== 'ready') {
 			return { heading: 'Checkout', description: '' }
 		}
@@ -499,7 +752,10 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 
 		switch (this.step) {
 			case 'summary':
-				return { heading: 'Your order', description: 'Check your order before you pay.' }
+				return {
+					heading: this.#usesCart ? 'Your cart' : 'Your order',
+					description: 'Check your order before you pay.',
+				}
 			case 'sign-in':
 				return {
 					heading: 'Sign in',
@@ -514,8 +770,14 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 		}
 	}
 
-	/** Renders the loading, error or loaded body, under the progress bar. */
+	/** Renders the loading, error or loaded body. */
 	#renderBody(): TemplateResult {
+		if (this.#usesCart && !this.checkoutSessionId) {
+			return html`<div class="state">
+				<blockkit-text tone="neutral">Your cart is empty.</blockkit-text>
+			</div>`
+		}
+
 		if (this.loadState === 'error' && this.loadError) {
 			return this.renderLoadError(this.loadError)
 		}
@@ -524,27 +786,7 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 			return renderLoader('Loading')
 		}
 
-		const showsProgress = this.step === 'status' || Boolean(this.session)
-
-		return html`${showsProgress ? this.#renderProgress() : nothing}${this.renderContent()}`
-	}
-
-	/** Renders one bar per screen, filled up to the one showing. */
-	#renderProgress(): TemplateResult {
-		const current = STEPS.indexOf(this.step)
-
-		return html`<div
-			class="progress"
-			role="progressbar"
-			aria-label="Checkout progress"
-			aria-valuemin="1"
-			aria-valuemax=${STEPS.length}
-			aria-valuenow=${current + 1}
-		>
-			${STEPS.map((_, index) => {
-				return html`<span ?data-done=${index <= current}></span>`
-			})}
-		</div>`
+		return this.renderContent()
 	}
 
 	/** Screen 1: the cart and its total. */
@@ -552,26 +794,39 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 		return html`
 			<blockkit-listbox aria-label="Order summary">
 				${session.lines.map((line, index) => {
-					return renderLine(line, index, session.currency)
+					return renderLine(
+						line,
+						index,
+						session.currency,
+						this.#usesCart ? this.#renderStepper(line) : undefined,
+					)
 				})}
 			</blockkit-listbox>
-			<div class="row">
-				<blockkit-text weight="medium">Total</blockkit-text>
-				<blockkit-text size="md" weight="semibold">
-					${formatMoney(session.amount, session.currency)}
-				</blockkit-text>
-			</div>
-			<blockkit-text tone="neutral" size="xs">
-				Your order is reserved until ${formatTime(session.expiresAt)}.
-			</blockkit-text>
+			${this.#renderBreakdown(session)}
+			${
+				this.#usesCart
+					? nothing
+					: html`<blockkit-text tone="neutral" size="xs">
+							Your order is reserved until ${formatTime(session.expiresAt)}.
+						</blockkit-text>`
+			}
+			${
+				this.cartError
+					? html`<blockkit-banner tone="danger">
+							${this.cartError.message} ${renderReference(this.cartError)}
+						</blockkit-banner>`
+					: nothing
+			}
 			<blockkit-button
 				slot="footer"
 				variant="primary"
+				size="lg"
+				rounded
 				@click=${() => {
 					this.#goTo('sign-in')
 				}}
 			>
-				Continue
+				Pay ${formatMoney(session.amount, session.currency)}
 			</blockkit-button>
 		`
 	}
@@ -597,28 +852,187 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 				${
 					player
 						? this.#renderPlayer(player)
-						: (session?.signInProviders ?? []).map((provider) => {
+						: (session.signInProviders ?? []).map((provider) => {
 								return this.#renderProvider(provider)
 							})
 				}
 			</blockkit-listbox>
-			${renderBackButton(() => {
-				this.#goTo('summary')
-			})}
 			${
 				player
 					? html`<blockkit-button
 							slot="footer"
 							variant="primary"
+							size="lg"
+							rounded
 							@click=${() => {
 								this.#goTo('payment')
 							}}
 						>
-							Continue
+							Pay ${formatMoney(session.amount, session.currency)}
 						</blockkit-button>`
 					: nothing
 			}
 		`
+	}
+
+	/**
+	 * Renders the promo code field, then the subtotal, the coupon's discount and the tax in a gray
+	 * card. Sessions carry no tax amount yet, so tax shows as zero.
+	 */
+	#renderBreakdown(session: CheckoutSession): TemplateResult {
+		return html`<div class="coupon">
+				${session.coupon ? this.#renderAppliedCoupon(session) : this.#renderCouponField()}
+				${
+					this.couponError
+						? html`<blockkit-text id="promo-error" tone="danger" size="xs" role="alert">
+								${this.couponError.message}
+							</blockkit-text>`
+						: nothing
+				}
+			</div>
+			<div class="totals">
+				<div class="row">
+					<blockkit-text>Subtotal</blockkit-text>
+					<blockkit-text weight="medium">
+						${formatMoney(session.subtotalAmount, session.currency)}
+					</blockkit-text>
+				</div>
+				${
+					session.coupon
+						? html`<div class="row">
+								<blockkit-text>Discount</blockkit-text>
+								<blockkit-text weight="medium">
+									−${formatMoney(session.discountAmount, session.currency)}
+								</blockkit-text>
+							</div>`
+						: nothing
+				}
+				<div class="row">
+					<blockkit-text>Tax</blockkit-text>
+					<blockkit-text weight="medium">${formatMoney(0, session.currency)}</blockkit-text>
+				</div>
+			</div>`
+	}
+
+	/** Renders the field to type a promo code in, with its Apply button. */
+	#renderCouponField(): TemplateResult {
+		return html`<form
+			class="promo"
+			?data-invalid=${Boolean(this.couponError)}
+			@submit=${(event: SubmitEvent) => {
+				event.preventDefault()
+
+				const code = this.couponCode.trim()
+
+				if (code) {
+					void this.applyCoupon(code).catch(() => {
+						// The order screen shows the error.
+					})
+				}
+			}}
+		>
+			<input
+				class="promo-input"
+				name="code"
+				placeholder="Promo code"
+				aria-label="Promo code"
+				aria-invalid=${this.couponError ? 'true' : 'false'}
+				aria-describedby=${this.couponError ? 'promo-error' : nothing}
+				autocomplete="off"
+				autocapitalize="characters"
+				spellcheck="false"
+				maxlength="64"
+				.value=${this.couponCode}
+				?disabled=${this.couponBusy}
+				@input=${(event: InputEvent) => {
+					this.couponCode = (event.target as HTMLInputElement).value
+					this.couponError = undefined
+				}}
+			/>
+			<blockkit-button
+				type="submit"
+				size="sm"
+				?disabled=${!this.couponCode.trim()}
+				?loading=${this.couponBusy}
+			>
+				Apply
+			</blockkit-button>
+		</form>`
+	}
+
+	/**
+	 * Renders the applied promo code: applied, or the subtotal it needs while the cart is under its
+	 * minimum, with a button to take it off.
+	 */
+	#renderAppliedCoupon(session: CheckoutSession): TemplateResult {
+		const coupon = session.coupon as NonNullable<CheckoutSession['coupon']>
+		const belowMinimum =
+			coupon.minBasketAmount !== null && session.subtotalAmount < coupon.minBasketAmount
+
+		return html`<div class="promo">
+			<blockkit-text class="promo-code" weight="medium">${coupon.code}</blockkit-text>
+			<span class="promo-status" role="status">
+				${
+					belowMinimum
+						? html`<blockkit-text tone="warning" size="xs" weight="medium">
+								Applies from ${formatMoney(coupon.minBasketAmount ?? 0, session.currency)}
+							</blockkit-text>`
+						: html`<blockkit-text tone="success" size="xs" weight="medium">
+									Promo code applied
+								</blockkit-text>
+								<blockkit-icon .icon=${checkCircleIcon} tone="success" size="14"></blockkit-icon>`
+				}
+			</span>
+			<blockkit-button
+				size="sm"
+				label="Remove promo code"
+				?loading=${this.couponBusy}
+				@click=${() => {
+					void this.removeCoupon().catch(() => {
+						// The order screen shows the error.
+					})
+				}}
+			>
+				<blockkit-icon .icon=${xIcon} slot="icon"></blockkit-icon>
+			</blockkit-button>
+		</div>`
+	}
+
+	/** Renders a cart line's quantity between a button that takes one off and one that adds one. */
+	#renderStepper(line: CheckoutLine): TemplateResult {
+		const last = line.quantity <= 1
+
+		return html`<div class="stepper" slot="action">
+			<blockkit-button
+				size="sm"
+				label=${last ? 'Remove' : 'Remove one'}
+				?disabled=${this.cartBusy}
+				@click=${() => {
+					const change = last
+						? this.removeFromCart(line.priceId)
+						: this.decreaseCartQuantity(line.priceId)
+
+					void change.catch(() => {
+						// The order screen shows the error.
+					})
+				}}
+			>
+				<blockkit-icon .icon=${last ? trashIcon : minusIcon} slot="icon"></blockkit-icon>
+			</blockkit-button>
+			<blockkit-text class="quantity" weight="medium">${line.quantity}</blockkit-text>
+			<blockkit-button
+				size="sm"
+				label="Add one"
+				?disabled=${this.cartBusy || line.quantity >= MAX_LINE_QUANTITY}
+				@click=${() => {
+					void this.increaseCartQuantity(line.priceId).catch(() => {
+						// The order screen shows the error.
+					})
+				}}
+			>
+				<blockkit-icon .icon=${plusIcon} slot="icon"></blockkit-icon>
+			</blockkit-button>
+		</div>`
 	}
 
 	/** Renders the signed-in player, with a button to sign in with another account. */
@@ -721,9 +1135,6 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 						</blockkit-banner>`
 					: nothing
 			}
-			${renderBackButton(() => {
-				this.#goTo('sign-in')
-			}, this.paying)}
 			<blockkit-button
 				slot="footer"
 				variant="primary"
@@ -963,6 +1374,150 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 		return false
 	}
 
+	/**
+	 * Makes one change to the checkout session's promo code at the API and shows the session it
+	 * leads to; a cart keeps its lines.
+	 */
+	async #changeCoupon(
+		change: (checkoutSessionId: string) => Promise<CheckoutSession>,
+	): Promise<void> {
+		this.couponBusy = true
+		this.couponError = undefined
+
+		try {
+			const session = await change(this.checkoutSessionId)
+
+			if (this.#usesCart) {
+				this.#showCart(session)
+			} else {
+				this.session = session
+			}
+		} catch (error) {
+			const shape = toBlockkitError(error)
+
+			this.couponError = shape
+			this.emit(BlockkitEvent.Error, { error: shape })
+			throw shape
+		} finally {
+			this.couponBusy = false
+		}
+	}
+
+	/** How many units of a price the cart holds. */
+	#quantityOf(priceId: string): number {
+		return (
+			this.#cart.lines.find((line) => {
+				return line.priceId === priceId
+			})?.quantity ?? 0
+		)
+	}
+
+	/**
+	 * Makes one change to the cart at the API and shows the cart it leads to. Without a cart yet, or
+	 * once its checkout session expired, it makes a new cart of `lines`, the lines the change leads
+	 * to, instead.
+	 */
+	async #changeCart(
+		change: (checkoutSessionId: string) => Promise<CheckoutSession | null>,
+		lines: CartLineInput[],
+	): Promise<void> {
+		if (!this.#usesCart) {
+			throw new BlockkitError({
+				code: 'cart_unavailable',
+				message: 'This checkout pays a checkout session from the merchant, so it has no cart.',
+			})
+		}
+
+		this.cartBusy = true
+		this.cartError = undefined
+
+		try {
+			this.#showCart(await this.#applyCartChange(change, lines))
+		} catch (error) {
+			const shape = toBlockkitError(error)
+
+			this.cartError = shape
+			this.emit(BlockkitEvent.Error, { error: shape })
+			throw shape
+		} finally {
+			this.cartBusy = false
+		}
+	}
+
+	/** The cart after `change`, or after making it anew of `lines`; null once it's empty. */
+	async #applyCartChange(
+		change: (checkoutSessionId: string) => Promise<CheckoutSession | null>,
+		lines: CartLineInput[],
+	): Promise<CheckoutSession | null> {
+		const checkoutSessionId = this.#cart.checkoutSessionId
+
+		if (checkoutSessionId) {
+			try {
+				const session = await change(checkoutSessionId)
+
+				return session && session.lines.length > 0 ? session : null
+			} catch (error) {
+				if (toBlockkitError(error).code !== CHECKOUT_SESSION_NOT_FOUND) {
+					throw error
+				}
+			}
+		}
+
+		if (lines.length === 0) {
+			return null
+		}
+
+		return await this.api.createCart({ shopId: this.shopId, lines, redirectUrl: returnUrl() })
+	}
+
+	/** A new checkout session of the cart's lines once its own expired, or null for an empty cart. */
+	async #renewCart(client: BlockkitClient): Promise<CheckoutSession | null> {
+		if (!this.#usesCart || this.#cart.lines.length === 0) {
+			return null
+		}
+
+		const session = await client.createCart({
+			shopId: this.shopId,
+			lines: this.#cart.lines,
+			redirectUrl: returnUrl(),
+		})
+
+		this.#showCart(session)
+		return session
+	}
+
+	/** Shows a cart's checkout session, or the empty cart, without leaving the screen showing. */
+	#showCart(session: CheckoutSession | null): void {
+		this.#saveCart(
+			session
+				? {
+						checkoutSessionId: session.id,
+						lines: session.lines.map((line) => {
+							return { priceId: line.priceId, quantity: line.quantity }
+						}),
+					}
+				: EMPTY_CART,
+		)
+
+		const checkoutSessionId = session?.id ?? ''
+
+		if (checkoutSessionId !== this.checkoutSessionId) {
+			this.#fromCart = true
+			// A cart that had a session keeps its screen; the first item loads the checkout afresh.
+			this.#keepScreen = Boolean(session && this.checkoutSessionId)
+			this.checkoutSessionId = checkoutSessionId
+		}
+
+		this.session = session
+	}
+
+	/** Remembers the cart for the shop, and tells the page what is in it. */
+	#saveCart(cart: CartState): void {
+		this.#cart = cart
+		writeCart(this.shopId, cart)
+		this.emit(BlockkitEvent.CartChange, { lines: cart.lines, count: cartCount(cart.lines) })
+	}
+
 	/** Pays with the picked option, then follows the payment on the status screen. */
 	async #pay(): Promise<void> {
 		if (this.paying || !this.selection) {
@@ -1075,6 +1630,10 @@ export class BlockkitCheckout extends BlockkitElement<CheckoutCallbacks> {
 		forgetPendingTransactionId(this.checkoutSessionId)
 
 		if (payment.status === TransactionStatus.Ok) {
+			if (this.#usesCart) {
+				this.#saveCart(EMPTY_CART)
+			}
+
 			this.emit(BlockkitEvent.PaymentSuccess, { payment })
 			this.callbacks.onPaymentSuccess?.({ payment })
 		} else {
@@ -1158,8 +1717,13 @@ function defaultSelection(paymentMethods: PaymentMethods, offersNewCard: boolean
 	)
 }
 
-/** Renders one cart line: its picture, name, quantity and line total. */
-function renderLine(line: CheckoutLine, index: number, currency: string): TemplateResult {
+/** Renders one cart line: its picture, name, unit price and `action`, by default its quantity. */
+function renderLine(
+	line: CheckoutLine,
+	index: number,
+	currency: string,
+	action?: TemplateResult,
+): TemplateResult {
 	return html`<blockkit-listbox-item>
 		${
 			line.thumbnailUrl
@@ -1168,12 +1732,13 @@ function renderLine(line: CheckoutLine, index: number, currency: string): Templa
 				: renderLogo(shoppingBagOpenIcon)
 		}
 		<blockkit-text weight="medium">${line.label ?? `Item ${index + 1}`}</blockkit-text>
-		<blockkit-text tone="neutral">
-			${line.quantity} × ${formatMoney(line.amount, currency)}
-		</blockkit-text>
-		<blockkit-text slot="action" weight="semibold">
-			${formatMoney(line.amount * line.quantity, currency)}
-		</blockkit-text>
+		<blockkit-text weight="semibold">${formatMoney(line.amount, currency)}</blockkit-text>
+		${
+			action ??
+			html`<blockkit-text slot="action" tone="neutral" weight="medium">
+				× ${line.quantity}
+			</blockkit-text>`
+		}
 	</blockkit-listbox-item>`
 }
 
@@ -1182,14 +1747,6 @@ function renderLogo(icon: string | undefined): TemplateResult {
 	return html`<blockkit-thumbnail slot="thumbnail" class="logo">
 		${icon ? unsafeHTML(icon) : nothing}
 	</blockkit-thumbnail>`
-}
-
-/** Renders the footer's Back button. */
-function renderBackButton(onClick: () => void, disabled = false): TemplateResult {
-	return html`<blockkit-button slot="footer" ?disabled=${disabled} @click=${onClick}>
-		<blockkit-icon .icon=${chevronLeftIcon} slot="icon"></blockkit-icon>
-		Back
-	</blockkit-button>`
 }
 
 /** Renders a spinner with a line of text, and an optional muted one under it. */
@@ -1250,6 +1807,16 @@ function clearResumeParametersKeepingResume(): void {
 
 	url.searchParams.delete(POPUP_PARAMETER)
 	window.history.replaceState(window.history.state, '', url)
+}
+
+/** This page without the checkout's own query parameters: where a new cart returns after 3-D Secure. */
+function returnUrl(): string {
+	const url = new URL(window.location.href)
+
+	url.searchParams.delete(RESUME_PARAMETER)
+	url.searchParams.delete(SIGN_IN_ERROR_PARAMETER)
+	url.searchParams.delete(POPUP_PARAMETER)
+	return url.toString()
 }
 
 /** Takes the sign-in's query parameters off the address bar, so a reload doesn't resume again. */

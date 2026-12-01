@@ -1,0 +1,5 @@
+mutation RemoveCartCoupon($input: RemoveCartCouponInput!) {
+	removeCartCoupon(input: $input) {
+		...CheckoutSessionFields
+	}
+}

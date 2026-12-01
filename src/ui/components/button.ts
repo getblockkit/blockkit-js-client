@@ -5,7 +5,7 @@ import './icon'
 import './text'
 
 export type ButtonVariant = 'primary' | 'secondary' | 'danger'
-export type ButtonSize = 'sm' | 'md'
+export type ButtonSize = 'sm' | 'md' | 'lg'
 
 /**
  * A button with the shared border; it darkens slightly when pressed.
@@ -13,7 +13,8 @@ export type ButtonSize = 'sm' | 'md'
  *
  * - `variant`: `primary` (dark and glossy, like a checked table checkbox) · `secondary` (default,
  *   card-coloured) · `danger` (red and glossy, for destructive actions such as Remove)
- * - `size`: `sm` · `md` (default)
+ * - `size`: `sm` · `md` (default) · `lg` (tall, with a larger label, for the one action closing a
+ *   flow, e.g. a checkout's pay button)
  * - `rounded`: fully rounded corners: a pill, or a circle when icon only (e.g. a close button)
  * - `label`: accessible name, needed when the button has no text
  * - `disabled`
@@ -69,6 +70,9 @@ export class BlockkitButton extends LitElement {
 		:host([size='sm']) {
 			--_height: 1.875rem;
 		}
+		:host([size='lg']) {
+			--_height: 3.25rem;
+		}
 		.control {
 			all: unset;
 			display: inline-flex;
@@ -104,6 +108,9 @@ export class BlockkitButton extends LitElement {
 		}
 		:host([size='sm']) .control {
 			padding: 0 0.625rem;
+		}
+		:host([size='lg']) .control {
+			padding: 0 1.25rem;
 		}
 		:host([icon-only]) .control {
 			width: var(--_height);
@@ -275,7 +282,12 @@ export class BlockkitButton extends LitElement {
 		const content = html`
 			<span class="content">
 				<slot name="icon"></slot>
-				<blockkit-text class="label" size="xs" weight="semibold" ?hidden=${this.iconOnly}>
+				<blockkit-text
+					class="label"
+					size=${this.size === 'lg' ? 'md' : 'xs'}
+					weight="semibold"
+					?hidden=${this.iconOnly}
+				>
 					<slot
 						@slotchange=${() => {
 							this.syncIconOnly()

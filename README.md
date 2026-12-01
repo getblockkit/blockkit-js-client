@@ -2,7 +2,8 @@
 
 BlockKit's embeddable storefront components, as [Lit](https://lit.dev) web components:
 
-- `<blockkit-checkout>` is an overlay that takes a player through paying an order: the order, signing in, choosing how to pay, and the payment's status. Its UI components live in `src/ui`.
+- `<blockkit-checkout>` is an overlay that takes a player through paying an order: the order, signing in, choosing how to pay, and the payment's status. It is a phone-sized column on wide screens and a bottom sheet on phones. Its UI components live in `src/ui`.
+- `<blockkit-add-to-cart>` and `<blockkit-open-cart>` add a price to the cart and open it, as Hydrogen's `AddToCartButton`; the cart is a `<blockkit-checkout>` without a `checkout-session-id` (see Cart).
 - `<blockkit-player-portal>` is where a signed-in player sees what they own and cancels subscriptions.
 
 The checkout is always an overlay. The player portal can be **embedded** in the page or **opened** as a modal.
@@ -71,8 +72,8 @@ checkout.addEventListener('blockkit:ready', (event) => {
 
 ### The checkout's screens
 
-1. **Your order**: the cart's lines and total, and until when it is reserved.
-2. **Sign in**: the player signs in with Microsoft (the account that owns Minecraft). The browser goes to the API's `/players/oauth/<shop>/microsoft/authorize` and comes back to the same page with `?blockkit_checkout=<session id>`; the checkout then reopens by itself on screen 3, or on screen 2 with the `player_sign_in_error` explained. The page must be on the origin of the session's `redirectUrl`.
+1. **Your order**: the cart's lines and total, and until when it is reserved, then Continue.
+2. **Sign in**: the ways to sign in (the shop's providers, e.g. Microsoft, the account that owns Minecraft), or the signed-in player and Continue. Sign-in opens the API's `/players/oauth/<shop>/<provider>/authorize` in a popup, or in this window when popups are blocked, which comes back with `?blockkit_checkout=<session id>`; the checkout then reopens by itself on screen 3, or on screen 2 with the `player_sign_in_error` explained. The page must be on the origin of the session's `redirectUrl`.
 3. **Payment**: saved cards and wallets (Apple Pay, Google Pay) from the client's `getPaymentMethods`, and a new card through Mollie Components when the shop turned on a card method and the backend has a Mollie profile; both come with the checkout session.
 4. **Status**: polls the payment every 2.5 s until it is `OK` or `FAILED`; after 3 minutes it tells the player it is still processing. A payment that needs 3-D Secure sends the player to Mollie first; the transaction is kept in `sessionStorage`, so the checkout reopens on this screen when the player is back on a page with the same `checkout-session-id`.
 
@@ -87,13 +88,32 @@ For the player portal, inline is the default. For a modal, set `presentation="mo
 
 `show()`, `close()` and the reflected `open` property work on both elements. A modal loads its session the first time it opens, closes on Esc, the backdrop and the × button, and traps focus (it uses a native `<dialog>`).
 
+## Cart
+
+Without a `checkout-session-id`, `<blockkit-checkout shop-id="…">` is the shop's cart, built in the player's browser with the API's public `createCart`, `createCartLine`, `increaseCartLineQuantity`, `decreaseCartLineQuantity`, `deleteCartLine` and `deleteCart`, so your server needs no code for it. The order screen is then **Your cart**, with a quantity stepper on each line. The cart is kept in `localStorage` per shop, so it carries across pages; it is made again from its lines once its checkout session expires (after 30 minutes), and emptied once it's paid.
+
+```html
+<blockkit-open-cart>Cart</blockkit-open-cart>
+<blockkit-add-to-cart price-id="price_…">Add to cart</blockkit-add-to-cart>
+<blockkit-checkout shop-id="shop_…"></blockkit-checkout>
+```
+
+| Element                  | Attributes |
+| ------------------------ | ---------- |
+| `<blockkit-add-to-cart>` | `price-id` (required), `quantity` (default 1), `for`, `variant` (default `primary`), `disabled`, `accessible-adding-to-cart-label` |
+| `<blockkit-open-cart>`   | `for`, `variant` (default `secondary`), `label` (for an icon-only button, with the icon in `slot="icon"`) |
+
+Both act on the page's first `<blockkit-checkout>`, or the one whose ID `for` names. From code, call the checkout's `addToCart(priceId, quantity)`, `increaseCartQuantity(priceId)`, `decreaseCartQuantity(priceId)`, `removeFromCart(priceId)` and `clearCart()`, and read `cartLines`. Every change fires `blockkit:cart-change`, e.g. to show a count on the cart button.
+
+Once the cart holds something, `<blockkit-open-cart>` shows what it costs after its label. Read the checkout's `total` (`{ amount, currency }`, or null for an empty cart), or listen for `blockkit:total-change`.
+
 ## Attributes and properties
 
 | Attribute       | Property       | Notes                                                                 |
 | --------------- | -------------- | --------------------------------------------------------------------- |
 | `client-token`  | `clientToken`  | Player portal: required unless `client` is set.                       |
-| `checkout-session-id` | `checkoutSessionId` | Checkout: the session to pay. Required.                    |
-| `shop-id`       | `shopId`       | Checkout: the shop's ID (`shop_…`), for the player sign-in.          |
+| `checkout-session-id` | `checkoutSessionId` | Checkout: a session to pay instead of the cart, e.g. one a sign-in or 3-D Secure returns to. Leave it out for the cart. |
+| `shop-id`       | `shopId`       | Checkout: the shop's ID (`shop_…`), for the player sign-in and the cart. |
 | `api-url`       | `apiUrl`       | Origin of the API the element talks to, e.g. `https://checkout.example.com`. Defaults to `DEFAULT_CHECKOUT_API_URL` or `DEFAULT_PORTAL_API_URL`, placeholders for now. |
 | `presentation`  | `presentation` | Player portal: `inline` (default) or `modal`.                         |
 | `open`          | `open`         | Shows the checkout, or a `modal` portal.                              |
@@ -112,6 +132,9 @@ All bubble and cross shadow boundaries. The payload is in `event.detail`.
 | `blockkit:subscription-cancelled`  | player portal | `{ subscription }`      |
 | `blockkit:error`                   | both          | `{ error }`             |
 | `blockkit:open`, `blockkit:close`  | both          | none                    |
+| `blockkit:cart-change`             | checkout      | `{ lines, count }`      |
+| `blockkit:player-change`           | checkout      | `{ player }`            |
+| `blockkit:total-change`            | checkout      | `{ total }`             |
 
 `error` is `{ code, message, diagnosticsId? }`.
 
@@ -139,31 +162,6 @@ Dark theme: `class="blockkit-dark-theme"`.
 
 Slots: `checkout-complete`, `checkout-expired` and `checkout-error` on the checkout, `portal-error` on the portal, replace those screens.
 
-## Creating a checkout session
-
-Your server creates the session with the headless API, authenticated with an access token for your API credentials (the client credentials grant at the OpenAuth API's `/token`, with `provider=api_credentials` and your client ID and secret) and the shop's ID:
-
-```graphql
-mutation ($input: CreateCheckoutSessionInput!) {
-	createCheckoutSession(input: $input) {
-		id
-		amount
-		currency
-		expiresAt
-	}
-}
-```
-
-```sh
-curl https://checkout.example.com/graphql \
-  -H "Authorization: Bearer $ACCESS_TOKEN" \
-  -H "X-BlockKit-Shop-Id: $SHOP_ID" \
-  -H "Content-Type: application/json" \
-  -d '{"query":"…","variables":{"input":{"lines":[{"priceId":"…","quantity":1}],"redirectUrl":"https://shop.example.com/checkout"}}}'
-```
-
-The session's `id` is what authorizes paying it, so only give it to that player. It expires after 30 minutes or once paid. Never expose your access token to the browser.
-
 ## API contract
 
 Each element talks to its own API, at its own origin. The checkout talks to the GraphQL API at `<api-url>/graphql` with no access token (the checkout session ID authorizes it), through `createClient` in `src/api.ts`. Its operations are in `src/graphql/operations/checkout`, and their types are generated from the backend's schema into `src/graphql/generated`. After a schema change, run `npm run graphql:codegen` (it expects the `blockkit-backend` repo next to this one) and commit the result.
@@ -171,6 +169,9 @@ Each element talks to its own API, at its own origin. The checkout talks to the 
 | `BlockkitClient` call | Over HTTP                                                                |
 | --------------------- | ------------------------------------------------------------------------ |
 | `getCheckoutSession`  | `query checkoutSession(id)`                                              |
+| `createCart`          | `mutation createCart`: a new checkout session of the shop's prices, without an access token. |
+| `createCartLine`, `increaseCartLineQuantity`, `decreaseCartLineQuantity`, `deleteCartLine` | One change to an unpaid cart's line, by price; `CHECKOUT_SESSION_NOT_FOUND` once it expired. |
+| `deleteCart`          | `mutation deleteCart`: deletes an unpaid cart; `false` when there was none. |
 | `getPaymentMethods`   | Nothing yet: the API has no saved cards or wallets, so it returns none.  |
 | `createPayment`       | `mutation createPayment` with a Mollie card token; other sources throw `payment_method_unsupported`. |
 | `getPayment`          | `query transaction(id)`. The API still requires a merchant access token for it, so polling from the browser fails with `UNAUTHENTICATED` until it is made public. |

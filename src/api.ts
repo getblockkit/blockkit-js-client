@@ -1,14 +1,37 @@
 import { Network, PaymentSourceType } from './enums'
 import {
+	ApplyCartCouponDocument,
+	type ApplyCartCouponMutation,
+	type CheckoutSessionFieldsFragment,
+	CreateCartDocument,
+	CreateCartLineDocument,
+	type CreateCartLineMutation,
+	type CreateCartMutation,
 	CreatePaymentDocument,
 	type CreatePaymentMutation,
+	DecreaseCartLineQuantityDocument,
+	type DecreaseCartLineQuantityMutation,
+	DeleteCartDocument,
+	DeleteCartLineDocument,
+	type DeleteCartLineMutation,
+	type DeleteCartMutation,
 	GetCheckoutSessionDocument,
 	type GetCheckoutSessionQuery,
 	GetTransactionDocument,
 	type GetTransactionQuery,
+	IncreaseCartLineQuantityDocument,
+	type IncreaseCartLineQuantityMutation,
 	PaymentMethod,
+	RemoveCartCouponDocument,
+	type RemoveCartCouponMutation,
 } from './graphql/generated/checkout/graphql'
-import type { BlockkitClient, BlockkitErrorShape, PlayerSignInUrlInput } from './types'
+import type {
+	BlockkitClient,
+	BlockkitErrorShape,
+	CheckoutLine,
+	CheckoutSession,
+	PlayerSignInUrlInput,
+} from './types'
 
 /** The card network or wallet of each payment method a checkout can pay with; others have none. */
 const NETWORK_BY_PAYMENT_METHOD: Partial<Record<PaymentMethod, Network>> = {
@@ -81,6 +104,38 @@ export const toBlockkitError = (error: unknown): BlockkitError => {
 	})
 }
 
+/** A cart line from the API, named after its product, and its variant when that differs. */
+function toCheckoutLine(line: {
+	priceId: string
+	productLabel: string
+	variantLabel: string
+	thumbnailUrl?: string | null
+	quantity: number
+	amount: number
+}): CheckoutLine {
+	const { productLabel, variantLabel, ...rest } = line
+	const label =
+		variantLabel && variantLabel !== productLabel
+			? `${productLabel} · ${variantLabel}`
+			: productLabel
+
+	return { ...rest, label: label || null, thumbnailUrl: line.thumbnailUrl ?? null }
+}
+
+/** A checkout session from the API, with its lines named and whether it takes cards. */
+function toCheckoutSession(session: CheckoutSessionFieldsFragment): CheckoutSession {
+	const { paymentMethods, lines, ...rest } = session
+
+	return {
+		...rest,
+		lines: lines.map(toCheckoutLine),
+		acceptsCards:
+			paymentMethods.visa.enabled ||
+			paymentMethods.mastercard.enabled ||
+			paymentMethods.cartesBancaires.enabled,
+	}
+}
+
 /** The BlockKit API over HTTP, authenticated with the client token. */
 export const createClient = (options: CreateClientOptions): BlockkitClient => {
 	return {
@@ -89,20 +144,63 @@ export const createClient = (options: CreateClientOptions): BlockkitClient => {
 				id: checkoutSessionId,
 			})
 
-			const session = data.checkoutSession
-			if (!session) {
-				return null
-			}
+			return data.checkoutSession ? toCheckoutSession(data.checkoutSession) : null
+		},
+		createCart: async (input) => {
+			const data = await postGraphQL<CreateCartMutation>(options, CreateCartDocument, { input })
 
-			const { paymentMethods, ...rest } = session
+			return toCheckoutSession(data.createCart)
+		},
+		createCartLine: async (input) => {
+			const data = await postGraphQL<CreateCartLineMutation>(options, CreateCartLineDocument, {
+				input,
+			})
 
-			return {
-				...rest,
-				acceptsCards:
-					paymentMethods.visa.enabled ||
-					paymentMethods.mastercard.enabled ||
-					paymentMethods.cartesBancaires.enabled,
-			}
+			return toCheckoutSession(data.createCartLine)
+		},
+		increaseCartLineQuantity: async (input) => {
+			const data = await postGraphQL<IncreaseCartLineQuantityMutation>(
+				options,
+				IncreaseCartLineQuantityDocument,
+				{ input },
+			)
+
+			return toCheckoutSession(data.increaseCartLineQuantity)
+		},
+		decreaseCartLineQuantity: async (input) => {
+			const data = await postGraphQL<DecreaseCartLineQuantityMutation>(
+				options,
+				DecreaseCartLineQuantityDocument,
+				{ input },
+			)
+
+			return toCheckoutSession(data.decreaseCartLineQuantity)
+		},
+		deleteCartLine: async (input) => {
+			const data = await postGraphQL<DeleteCartLineMutation>(options, DeleteCartLineDocument, {
+				input,
+			})
+
+			return toCheckoutSession(data.deleteCartLine)
+		},
+		applyCartCoupon: async (input) => {
+			const data = await postGraphQL<ApplyCartCouponMutation>(options, ApplyCartCouponDocument, {
+				input,
+			})
+
+			return toCheckoutSession(data.applyCartCoupon)
+		},
+		removeCartCoupon: async (input) => {
+			const data = await postGraphQL<RemoveCartCouponMutation>(options, RemoveCartCouponDocument, {
+				input,
+			})
+
+			return toCheckoutSession(data.removeCartCoupon)
+		},
+		deleteCart: async (input) => {
+			const data = await postGraphQL<DeleteCartMutation>(options, DeleteCartDocument, { input })
+
+			return data.deleteCart
 		},
 		getPaymentMethods: async () => {
 			// The checkout API takes new cards only: it has no saved cards or wallets yet.

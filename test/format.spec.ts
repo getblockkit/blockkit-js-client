@@ -1,6 +1,29 @@
 import { describe, expect, it } from 'vitest'
 import { BillingInterval } from '../src/enums'
-import { formatDate, formatInterval, formatMoney, toCssVariable } from '../src/format'
+import {
+	formatDate,
+	formatInterval,
+	formatMoney,
+	formatMoneyParts,
+	toCssVariable,
+} from '../src/format'
+
+describe('formatMoneyParts', () => {
+	it('splits the amount where its fraction starts', () => {
+		expect(formatMoneyParts(14232, 'USD', 'en-US')).toEqual({ whole: '$142', fraction: '.32' })
+	})
+
+	it('keeps a trailing symbol with the fraction', () => {
+		expect(formatMoneyParts(14232, 'EUR', 'de-DE')).toEqual({
+			whole: '142',
+			fraction: ',32\u00a0€',
+		})
+	})
+
+	it('has no fraction for a currency without one', () => {
+		expect(formatMoneyParts(500, 'JPY', 'en-US')).toEqual({ whole: '¥500', fraction: '' })
+	})
+})
 
 describe('formatMoney', () => {
 	it('converts the minor unit to the major unit', () => {

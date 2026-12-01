@@ -1,0 +1,5 @@
+mutation CreateCartLine($input: CreateCartLineInput!) {
+	createCartLine(input: $input) {
+		...CheckoutSessionFields
+	}
+}

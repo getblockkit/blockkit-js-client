@@ -1,0 +1,42 @@
+# What the checkout shows of a checkout session, the same from each operation that returns one.
+fragment CheckoutSessionFields on CheckoutSession {
+	id
+	amount
+	subtotalAmount
+	discountAmount
+	coupon {
+		code
+		minBasketAmount
+	}
+	currency
+	expiresAt
+	lines {
+		priceId
+		productLabel
+		variantLabel
+		thumbnailUrl
+		quantity
+		amount
+	}
+	signInProviders
+	paymentMethods {
+		visa {
+			enabled
+		}
+		mastercard {
+			enabled
+		}
+		cartesBancaires {
+			enabled
+		}
+	}
+	mollie {
+		profileId
+		testmode
+	}
+	player {
+		id
+		provider
+		references
+	}
+}

@@ -1,6 +1,6 @@
 /**
- * `@getblockkit/js-client`: importing it registers `<blockkit-checkout>` and
- * `<blockkit-player-portal>`.
+ * `@getblockkit/js-client`: importing it registers `<blockkit-checkout>`, `<blockkit-add-to-cart>`,
+ * `<blockkit-open-cart>` and `<blockkit-player-portal>`.
  */
 
 export type { CreateClientOptions } from './api'
@@ -11,6 +11,8 @@ export {
 	DEFAULT_PORTAL_API_URL,
 	toBlockkitError,
 } from './api'
+export type { CartState } from './cart'
+export { BlockkitAddToCart, BlockkitOpenCart } from './cart-buttons'
 export type { CheckoutCallbacks } from './checkout'
 export { BlockkitCheckout } from './checkout'
 export {

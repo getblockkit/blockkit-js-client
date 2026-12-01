@@ -27,6 +27,15 @@ describe('blockkit-modal', () => {
 		expect(element.shadowRoot?.textContent).toContain('Choose a method')
 	})
 
+	it('reflects mobile, and has a drag handle for the bottom sheet', async () => {
+		const element = await mountElement<BlockkitModal>('blockkit-modal', (el) => {
+			el.mobile = true
+		})
+
+		expect(element.hasAttribute('mobile')).toBe(true)
+		expect(element.shadowRoot?.querySelector('.handle')).not.toBeNull()
+	})
+
 	it('has no description reference without a description', async () => {
 		const element = await mountElement<BlockkitModal>('blockkit-modal')
 

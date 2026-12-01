@@ -12,6 +12,39 @@ export const formatMoney = (amount: number, currency: string, locale?: string): 
 	}
 }
 
+/**
+ * Formats an amount like `formatMoney`, split where its fraction starts, e.g. `14232` →
+ * `{ whole: '€142', fraction: '.32' }`, so the cents can be set smaller. `fraction` is empty for a
+ * currency without one, and everything after the fraction (e.g. a trailing `€`) stays in it.
+ */
+export const formatMoneyParts = (
+	amount: number,
+	currency: string,
+	locale?: string,
+): { whole: string; fraction: string } => {
+	try {
+		const format = new Intl.NumberFormat(locale, { style: 'currency', currency })
+		const digits = format.resolvedOptions().maximumFractionDigits ?? 2
+		const parts = format.formatToParts(amount / 10 ** digits)
+		const start = parts.findIndex((part) => {
+			return part.type === 'decimal'
+		})
+		const toText = (selected: Intl.NumberFormatPart[]) => {
+			return selected
+				.map((part) => {
+					return part.value
+				})
+				.join('')
+		}
+
+		return start === -1
+			? { whole: toText(parts), fraction: '' }
+			: { whole: toText(parts.slice(0, start)), fraction: toText(parts.slice(start)) }
+	} catch {
+		return { whole: formatMoney(amount, currency, locale), fraction: '' }
+	}
+}
+
 /** Formats an ISO 8601 date for display, e.g. `Jan 5, 2026`. Returns the input if it can't parse. */
 export const formatDate = (iso: string, locale?: string): string => {
 	const date = new Date(iso)

@@ -1,0 +1,5 @@
+mutation ApplyCartCoupon($input: ApplyCartCouponInput!) {
+	applyCartCoupon(input: $input) {
+		...CheckoutSessionFields
+	}
+}

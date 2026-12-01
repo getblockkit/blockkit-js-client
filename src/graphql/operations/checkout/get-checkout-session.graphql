@@ -1,34 +1,5 @@
 query GetCheckoutSession($id: ID!) {
 	checkoutSession(id: $id) {
-		id
-		amount
-		currency
-		expiresAt
-		lines {
-			priceId
-			quantity
-			amount
-		}
-		signInProviders
-		paymentMethods {
-			visa {
-				enabled
-			}
-			mastercard {
-				enabled
-			}
-			cartesBancaires {
-				enabled
-			}
-		}
-		mollie {
-			profileId
-			testmode
-		}
-		player {
-			id
-			provider
-			references
-		}
+		...CheckoutSessionFields
 	}
 }

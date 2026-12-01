@@ -24,13 +24,14 @@
 	],
 	"sideEffects": true,
 	"scripts": {
+		"biome:format": "biome format --write",
+		"biome:lint": "biome check",
+		"biome:lint:fix": "biome check --write",
 		"build": "vite build && vite build --config vite.standalone.config.ts && tsc -p tsconfig.build.json",
 		"graphql:codegen": "graphql-codegen --config graphql-codegen.yml",
 		"test": "vitest run --passWithNoTests",
 		"typecheck": "tsc",
-		"biome:format": "biome format --write",
-		"biome:lint": "biome check",
-		"biome:lint:fix": "biome check --write"
+		"preview": "vite --config vite.preview.config.ts"
 	},
 	"dependencies": {
 		"lit": "^3.3.3"

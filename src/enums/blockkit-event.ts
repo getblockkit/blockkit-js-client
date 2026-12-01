@@ -17,4 +17,10 @@ export enum BlockkitEvent {
 	Open = 'blockkit:open',
 	/** A modal element was closed, by the player or from code. */
 	Close = 'blockkit:close',
+	/** The checkout's cart changed. `detail` is `{ lines, count }`, `count` being the units in it. */
+	CartChange = 'blockkit:cart-change',
+	/** A player signed in to the checkout, or another one did. `detail` is `{ player }`, null once nobody is. */
+	PlayerChange = 'blockkit:player-change',
+	/** What the checkout's cart costs changed. `detail` is `{ total }`, `{ amount, currency }` or null for an empty cart. */
+	TotalChange = 'blockkit:total-change',
 }

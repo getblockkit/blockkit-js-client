@@ -1,0 +1,5 @@
+mutation IncreaseCartLineQuantity($input: ChangeCartLineQuantityInput!) {
+	increaseCartLineQuantity(input: $input) {
+		...CheckoutSessionFields
+	}
+}

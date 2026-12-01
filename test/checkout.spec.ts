@@ -18,6 +18,9 @@ const session = (overrides: Partial<CheckoutSession> = {}): CheckoutSession => {
 		id: 'checkout_session_1',
 		currency: 'EUR',
 		amount: 2000,
+		subtotalAmount: 2000,
+		discountAmount: 0,
+		coupon: null,
 		expiresAt: '2026-01-05T12:30:00Z',
 		lines: [
 			{ priceId: 'price_1', quantity: 2, amount: 1000, label: 'Diamond crate', thumbnailUrl: null },
@@ -122,6 +125,12 @@ describe('BlockkitCheckout', () => {
 		expect(new BlockkitCheckout().presentation).toBe(Presentation.Modal)
 	})
 
+	it('shows its modal in the phone format', async () => {
+		const element = await mountElement<BlockkitCheckout>('blockkit-checkout')
+
+		expect(element.shadowRoot?.querySelector('blockkit-modal')?.hasAttribute('mobile')).toBe(true)
+	})
+
 	it('does not load without a checkout session ID', async () => {
 		const fetch = vi.spyOn(globalThis, 'fetch')
 
@@ -138,7 +147,7 @@ describe('BlockkitCheckout', () => {
 
 		expect(modal(element).heading).toBe('Your order')
 		expect(text(element)).toContain('Diamond crate')
-		expect(text(element)).toContain('2 × €10.00')
+		expect(text(element)).toContain('Diamond crate €10.00 × 2')
 		expect(text(element)).toContain('€20.00')
 		expect(text(element)).toContain('Your order is reserved until')
 	})
@@ -173,24 +182,120 @@ describe('BlockkitCheckout', () => {
 		expect(error).toHaveBeenCalledTimes(1)
 	})
 
+	describe('promo codes', () => {
+		const discounted = session({
+			amount: 1600,
+			subtotalAmount: 2000,
+			discountAmount: 400,
+			coupon: { code: 'YELLOWCHICK', minBasketAmount: null },
+		})
+
+		/** Types `code` in the promo code field and submits it. */
+		const enter = async (element: BlockkitCheckout, code: string) => {
+			const input = element.shadowRoot?.querySelector('.promo-input') as HTMLInputElement
+
+			input.value = code
+			input.dispatchEvent(new InputEvent('input'))
+			await settle(element)
+			// happy-dom doesn't submit a form from a form-associated button, so submit it as Apply would.
+			element.shadowRoot
+				?.querySelector('form.promo')
+				?.dispatchEvent(new Event('submit', { cancelable: true }))
+			await settle(element)
+		}
+
+		it('applies a promo code and shows the discount and the new total', async () => {
+			const applyCartCoupon = vi.fn(async () => {
+				return discounted
+			})
+			const element = await checkout(clientWith({ applyCartCoupon }))
+
+			await enter(element, 'yellowchick')
+
+			expect(applyCartCoupon).toHaveBeenCalledWith({
+				checkoutSessionId: 'checkout_session_1',
+				code: 'yellowchick',
+			})
+			expect(text(element)).toContain('YELLOWCHICK Promo code applied')
+			expect(text(element)).toContain('Subtotal €20.00 Discount −€4.00')
+			expect(text(element)).toContain('Pay €16.00')
+		})
+
+		it('shows why a promo code was refused', async () => {
+			const element = await checkout(
+				clientWith({
+					applyCartCoupon: async () => {
+						throw new BlockkitError({
+							code: 'COUPON_NOT_FOUND',
+							message: 'This promo code does not exist',
+						})
+					},
+				}),
+			)
+
+			await enter(element, 'NOPE')
+
+			expect(text(element)).toContain('This promo code does not exist')
+			expect(element.shadowRoot?.querySelector('.promo')?.hasAttribute('data-invalid')).toBe(true)
+		})
+
+		it('says what the cart needs while it is under the minimum', async () => {
+			const element = await checkout(
+				clientWith({
+					getCheckoutSession: async () => {
+						return session({ coupon: { code: 'BIG', minBasketAmount: 5000 } })
+					},
+				}),
+			)
+
+			expect(text(element)).toContain('BIG Applies from €50.00')
+		})
+
+		it('takes the promo code off', async () => {
+			const removeCartCoupon = vi.fn(async () => {
+				return session()
+			})
+			const element = await checkout(
+				clientWith({
+					getCheckoutSession: async () => {
+						return discounted
+					},
+					removeCartCoupon,
+				}),
+			)
+			const remove = element.shadowRoot?.querySelector(
+				'blockkit-button[label="Remove promo code"]',
+			) as HTMLElement
+
+			remove.click()
+			await settle(element)
+
+			expect(removeCartCoupon).toHaveBeenCalledWith({ checkoutSessionId: 'checkout_session_1' })
+			expect(text(element)).not.toContain('Discount')
+			expect(text(element)).toContain('Pay €20.00')
+		})
+	})
+
 	describe('signing in', () => {
-		it('offers Microsoft to a player who has not signed in', async () => {
+		it('continues from the order to the sign-in providers', async () => {
 			const element = await checkout(clientWith())
 
-			await press(element, 'Continue')
+			expect(text(element)).not.toContain('Microsoft')
+
+			await press(element, 'Pay €20.00')
 
 			expect(modal(element).heading).toBe('Sign in')
 			expect(text(element)).toContain('Microsoft')
-		})
-
-		it('offers only the providers the shop connected', async () => {
-			const element = await checkout(clientWith())
-
-			await press(element, 'Continue')
-
-			expect(text(element)).toContain('Microsoft')
 			expect(text(element)).toContain('Discord')
 			expect(text(element)).not.toContain('Twitch')
+		})
+
+		it('has no Pay button on the sign-in screen until the player signs in', async () => {
+			const element = await checkout(clientWith())
+
+			await press(element, 'Pay €20.00')
+
+			await expect(press(element, 'Pay €20.00')).rejects.toThrow('No button "Pay €20.00"')
 		})
 
 		it('warns when the checkout has no shop ID', async () => {
@@ -198,7 +303,7 @@ describe('BlockkitCheckout', () => {
 				el.shopId = ''
 			})
 
-			await press(element, 'Continue')
+			await press(element, 'Pay €20.00')
 
 			expect(bannerHeadings(element)).toContain("Sign-in isn't set up")
 		})
@@ -212,22 +317,40 @@ describe('BlockkitCheckout', () => {
 				}),
 			)
 
-			await press(element, 'Continue')
+			await press(element, 'Pay €20.00')
 
 			expect(text(element)).toContain('alex')
 			expect(text(element)).toContain('abc123')
 			expect(text(element)).toContain('Switch account')
 
-			await press(element, 'Continue')
+			await press(element, 'Pay €20.00')
 
 			expect(modal(element).heading).toBe('Payment')
 		})
 
-		it('goes back to the order', async () => {
-			const element = await checkout(clientWith())
+		it('goes back to the sign-in from the payment, then to the order', async () => {
+			const element = await checkout(
+				clientWith({
+					getCheckoutSession: async () => {
+						return signedIn
+					},
+				}),
+			)
+			const back = async () => {
+				element.shadowRoot
+					?.querySelector('blockkit-modal')
+					?.shadowRoot?.querySelector<HTMLElement>('blockkit-button[label="Back"]')
+					?.click()
+				await settle(element)
+			}
 
-			await press(element, 'Continue')
-			await press(element, 'Back')
+			await press(element, 'Pay €20.00')
+			await press(element, 'Pay €20.00')
+			await back()
+
+			expect(modal(element).heading).toBe('Sign in')
+
+			await back()
 
 			expect(modal(element).heading).toBe('Your order')
 		})
@@ -236,10 +359,11 @@ describe('BlockkitCheckout', () => {
 	describe('paying', () => {
 		const toPayment = async (client: BlockkitClient, payingSession: CheckoutSession = signedIn) => {
 			const element = await checkout(client)
-			// Use the signed-in session so the sign-in step has a Continue button.
+			// Use the signed-in session so the sign-in screen has a Pay button.
 			;(element as unknown as { session: CheckoutSession }).session = payingSession
-			await press(element, 'Continue')
-			await press(element, 'Continue')
+			await settle(element)
+			await press(element, 'Pay €20.00')
+			await press(element, 'Pay €20.00')
 
 			return element
 		}

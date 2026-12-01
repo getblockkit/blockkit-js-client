@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+	<head>
+		<meta charset="utf-8" />
+		<meta name="viewport" content="width=device-width,initial-scale=1" />
+		<title>Cart preview</title>
+		<style>
+			body {
+				margin: 0;
+				min-height: 100vh;
+				display: grid;
+				place-content: center;
+				justify-items: center;
+				gap: 0.75rem;
+				font-family: system-ui;
+				background: #f4f4f5;
+			}
+			nav {
+				display: flex;
+				gap: 0.5rem;
+			}
+			output {
+				max-width: 30rem;
+				color: #b91c1c;
+				text-align: center;
+			}
+		</style>
+	</head>
+	<body>
+		<nav>
+			<blockkit-add-to-cart>Add to cart</blockkit-add-to-cart>
+			<blockkit-open-cart>Cart</blockkit-open-cart>
+		</nav>
+		<output></output>
+		<blockkit-checkout></blockkit-checkout>
+		<script type="module">
+			// One Add to cart button that adds a random product of the demo shop's real catalog each time,
+			// and the checkout as its cart. The dev server (vite.preview.config.ts) reads the catalog; the
+			// cart is the browser's own.
+			import './src/index'
+
+			const checkout = document.querySelector('blockkit-checkout')
+			const addToCart = document.querySelector('blockkit-add-to-cart')
+			const output = document.querySelector('output')
+
+			/** Points the button at a random product. */
+			function pickProduct(products) {
+				const product = products[Math.floor(Math.random() * products.length)]
+				addToCart.setAttribute('price-id', product.priceId)
+			}
+
+			try {
+				const response = await fetch('/products')
+				const catalog = await response.json()
+				if (!response.ok) {
+					throw new Error(catalog.error)
+				}
+				if (catalog.products.length === 0) {
+					throw new Error('The demo shop has no products to add.')
+				}
+
+				checkout.setAttribute('api-url', catalog.apiUrl)
+				checkout.setAttribute('shop-id', catalog.shopId)
+				await checkout.updateComplete
+				pickProduct(catalog.products)
+
+				// After each change, pick the next product to add.
+				checkout.addEventListener('blockkit:cart-change', (event) => {
+					pickProduct(catalog.products)
+				})
+				checkout.addEventListener('blockkit:error', (event) => {
+					output.textContent = event.detail.error.message
+				})
+			} catch (error) {
+				output.textContent = error.message
+			}
+		</script>
+	</body>
+</html>

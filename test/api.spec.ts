@@ -69,13 +69,47 @@ describe('createClient', () => {
 				mastercard: { enabled: true },
 				cartesBancaires: { enabled: false },
 			}
+			const lines = [
+				{
+					priceId: 'price_1',
+					productLabel: 'Rank',
+					variantLabel: 'Gold',
+					thumbnailUrl: 'https://cdn.test/gold.png',
+					quantity: 1,
+					amount: 999,
+				},
+				{
+					priceId: 'price_2',
+					productLabel: 'Diamond crate',
+					variantLabel: 'Diamond crate',
+					thumbnailUrl: null,
+					quantity: 2,
+					amount: 500,
+				},
+			]
 			const fetch = fetchReturning(
-				json({ data: { checkoutSession: { ...session, paymentMethods } } }),
+				json({ data: { checkoutSession: { ...session, lines, paymentMethods } } }),
 			)
 			const client = createClient({ apiUrl: 'https://api.test/', fetch })
 
 			await expect(client.getCheckoutSession('checkout_session_1')).resolves.toEqual({
 				...session,
+				lines: [
+					{
+						priceId: 'price_1',
+						label: 'Rank · Gold',
+						thumbnailUrl: 'https://cdn.test/gold.png',
+						quantity: 1,
+						amount: 999,
+					},
+					{
+						priceId: 'price_2',
+						label: 'Diamond crate',
+						thumbnailUrl: null,
+						quantity: 2,
+						amount: 500,
+					},
+				],
 				acceptsCards: true,
 			})
 

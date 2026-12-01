@@ -1,0 +1,3 @@
+mutation DeleteCart($input: DeleteCartInput!) {
+	deleteCart(input: $input)
+}
